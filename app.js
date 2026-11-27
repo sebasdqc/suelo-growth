@@ -14,6 +14,7 @@
     audiencias: ['Audiencias', 'Audiencias', 'Edad, origen y mercados de búsqueda en Venezuela.', 'users'],
     embudos: ['Embudos', 'Embudos de conversión', 'Acciones y resultados comerciales de clientes y agentes.', 'funnel'],
     revision: ['Revisión semanal', 'Revisión semanal', 'Detecta pérdidas, compara mercados y registra decisiones.', 'clock'],
+    comunicaciones: ['Comunicaciones', 'Comunicaciones', 'Voz de Suelo, flujos de atención y respuestas para redes sociales.', 'message'],
     plan: ['Plan de Growth', 'Plan de Growth', 'Diciembre de 2026 a septiembre de 2027.', 'calendar'],
     experimentos: ['Experimentos', 'Experimentos de Growth', 'Registra pruebas y decide qué cambios adoptar.', 'experiment'],
     seo: ['SEO', 'Rendimiento orgánico', 'Consultas, páginas y visibilidad en Google Search.', 'search'],
@@ -21,7 +22,7 @@
   };
   const navGroups = [
     ['Rendimiento', ['resumen','adquisicion','pauta','seo','audiencias']],
-    ['Operación', ['plan','embudos','revision','experimentos']],
+    ['Operación', ['plan','embudos','revision','comunicaciones','experimentos']],
     ['Configuración', ['integraciones']],
   ];
   const path = {
@@ -48,6 +49,7 @@
     coin: '<circle cx="12" cy="12" r="9"/><path d="M12 6v12m3-9h-5a1.5 1.5 0 0 0 0 3h4a1.5 1.5 0 0 1 0 3H9"/>',
     edit: '<path d="m4 20 4-1L20 7l-4-4L4 15zm10-15 4 4"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+    message: '<path d="M4 5h16v11H9l-5 4zM8 9h8m-8 3h6"/>',
   };
 
   function icon(name) {
@@ -477,7 +479,7 @@
     $('#breadcrumb').textContent = label;
     $('#page-title').textContent = title;
     $('#page-desc').textContent = description;
-    const showFilters = !['integraciones', 'pauta', 'experimentos', 'plan'].includes(page);
+    const showFilters = !['integraciones', 'pauta', 'experimentos', 'plan', 'comunicaciones'].includes(page);
     $('#filters').hidden = !showFilters;
     $('#report-scope').hidden = !showFilters;
     $('#report-scope').textContent = rangeLabel() + ' · Comparación con ' + rangeLabel(state.period);
@@ -488,7 +490,7 @@
     const exportLabel = page === 'revision' ? 'Exportar mercados' : page === 'seo' ? 'Exportar consultas' : 'Exportar CSV';
     $('#export span').textContent = exportLabel;
     $('#export').setAttribute('aria-label', exportLabel);
-    $('.demo-badge').hidden = ['pauta', 'experimentos', 'plan'].includes(page);
+    $('.demo-badge').hidden = ['pauta', 'experimentos', 'plan', 'comunicaciones'].includes(page);
     if (page === 'seo') $('#channel').value = 'seo';
     else $('#channel').value = state.channel;
     $('#channel').disabled = page === 'seo';
@@ -514,6 +516,10 @@
     }
     if (page === 'plan') {
       window.SueloGrowthPlan.mount($('#view'));
+      return;
+    }
+    if (page === 'comunicaciones') {
+      window.SueloCommunications.mount($('#view'), toast);
       return;
     }
     $('#view').innerHTML = section[page]();
