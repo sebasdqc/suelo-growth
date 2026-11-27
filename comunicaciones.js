@@ -13,8 +13,8 @@
       summary: 'Búsqueda, ficha y visita',
       decision: '¿Ya eligió un inmueble?',
       branches: [
-        ['Busca opciones', 'Conservar compra y preguntar solo por la zona, el tipo o el presupuesto que falte.', [
-          ['Confirmar criterios', 'Comercial revisa el catálogo y comprueba la vigencia.'],
+        ['Busca opciones', 'Conservar compra y preguntar solo por el criterio que falte. Distinguir requisitos indispensables de preferencias flexibles.', [
+          ['Confirmar y registrar la búsqueda', 'Guardar los filtros confirmados en el registro privado. Comercial revisa el catálogo y comprueba la vigencia.'],
           ['Hay coincidencias', 'Enviar opciones con precio, moneda y enlace. Si elige una ficha, continuar por esa consulta.'],
           ['Sin coincidencias confirmadas', 'Proponer un ajuste concreto. Revisar de nuevo si la persona lo acepta.'],
         ]],
@@ -33,7 +33,7 @@
       branches: [
         ['Quiere publicar', 'Explicar el borrador privado y la publicación con un asesor.', [
           ['Prefiere empezar por su cuenta', 'Compartir el portal de propietarios.'],
-          ['Pide ayuda', 'Recoger zona y tipo si faltan. Si ya tiene asesor, orientar sobre cómo invitarlo. Si necesita uno, conservar esa solicitud.'],
+          ['Pide ayuda', 'Recoger zona y tipo si faltan. Registrar el objetivo del propietario y si ya trabaja con un asesor.'],
           ['Oferta y Aliados', 'Recibe el contexto y orienta sobre el siguiente paso.'],
         ]],
         ['Ya tiene una ficha', 'Conservar el enlace y el cambio solicitado.', [
@@ -46,7 +46,7 @@
       summary: 'Registro, cartera y soporte',
       decision: '¿Qué necesita hacer el agente?',
       branches: [
-        ['Incorporarse o publicar cartera', 'Compartir el portal de agentes. Si pide ayuda, conservar el tipo de agente y las zonas de trabajo.', [
+        ['Incorporarse o publicar cartera', 'Compartir el portal de agentes. Si pide ayuda, registrar su tipo de agente y las zonas de trabajo.', [
           ['Oferta y Aliados', 'Orienta sobre registro, publicación o importación de cartera.'],
         ]],
         ['Ya usa Suelo', 'Distinguir una gestión de publicación de un problema técnico.', [
@@ -81,6 +81,20 @@
         ['Cobro reportado', 'Dar prioridad al caso en Operaciones. Indicar el canal autorizado si necesitan revisar un comprobante.', []],
         ['Baja de avisos', 'Detener los avisos correspondientes y confirmar la baja tras verificar el cambio.', []],
       ],
+    },
+    {
+      title: 'Perfil del cliente y registro',
+      decision: '¿Qué datos confirmó la persona?',
+      intro: 'Responder primero a la consulta. Aprovechar los datos ya compartidos y preguntar por un criterio faltante cuando ayude a avanzar.',
+      branches: [
+        ['Contacto', 'Relacionar sus conversaciones por el identificador de cuenta y canal. Una persona puede tener varios intereses al mismo tiempo.', []],
+        ['Búsqueda o solicitud', 'Guardar una fila por interés. En búsquedas, distinguir requisitos indispensables, preferencias flexibles y datos pendientes.', [
+          ['Confirma o corrige', 'Actualizar el mismo interés y conservar la referencia de la conversación.'],
+          ['Abre otro interés', 'Crear otra solicitud y vincularla al mismo contacto.'],
+        ]],
+        ['Preferencia de contacto', 'Registrar por separado si la persona acepta avisos, por qué canal y para qué finalidad. Aplicar las bajas del alcance solicitado.', []],
+      ],
+      note: 'El registro inicial puede ser una hoja privada de Suelo con Contactos, Solicitudes y Preferencias de contacto. Usar identificadores estables para migrar al CRM.',
     },
     {
       title: 'Traspaso y continuidad',
