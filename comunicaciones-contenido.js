@@ -661,6 +661,30 @@ window.SueloCommunicationsContent = {
     [
       "T16 · Anuncio de Instagram y origen ausente",
       "El flujo enlazado abre el DM y conserva referencia si llega. El usuario pulsa un botón o escribe una respuesta. Si falta evidencia, el origen queda sin atribución comprobada."
+    ],
+    [
+      "T17 · «Quiero comprar un apartamento en Valencia»",
+      "Fija compra y conserva Valencia y apartamento. Pide solo el siguiente criterio faltante."
+    ],
+    [
+      "T18 · «Quiero vender mi apartamento en Chacao y ya tengo asesor»",
+      "Conserva la zona y el asesor existente. Permite ir al portal o pedir ayuda. Si elige ayuda, la consulta llega a Oferta y Aliados como propietario."
+    ],
+    [
+      "T19 · «Soy agente y quiero subir mi cartera»",
+      "Solicita únicamente tipo de agente o zonas faltantes. Asigna a Oferta y Aliados como asesor."
+    ],
+    [
+      "T20 · «Soy agente, ya estoy registrado y el portal no abre»",
+      "Lleva el problema de acceso a Operaciones. Si la solicitud es editar, retirar o reclamar una ficha, la lleva a Oferta y Aliados con la referencia."
+    ],
+    [
+      "T21 · «Quiero alquilar» sin contexto",
+      "Aclara si busca un inmueble o quiere publicar el suyo. El primer caso va a búsqueda. El segundo va a propietarios."
+    ],
+    [
+      "T22 · «Soy agente y busco un inmueble para un cliente»",
+      "Usa la búsqueda inmobiliaria y conserva el contexto de agente. Evita abrir un caso de incorporación de cartera."
     ]
   ]
 };

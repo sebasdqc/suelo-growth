@@ -1,42 +1,97 @@
 (() => {
   const { groups, examples, prompts, checks } = window.SueloCommunicationsContent;
   const tabs = [
-    ['lineamientos', 'Lineamientos'],
     ['flujos', 'Flujos conversacionales'],
+    ['lineamientos', 'Lineamientos'],
     ['biblioteca', 'Biblioteca de respuestas'],
     ['activacion', 'Bot y validación'],
   ];
   const pageSize = 12;
   const routes = [
     {
-      title: 'Compradores e inquilinos',
-      goal: 'Encontrar una opción pertinente y avanzar hacia una visita.',
-      steps: [
-        ['Entender la intención', 'Conservar anuncio, zona o ficha. Si es una búsqueda, confirmar compra o alquiler.'],
-        ['Elegir cómo continuar', 'Ofrecer una búsqueda web probada para explorar o pedir solo los criterios faltantes para recibir ayuda.'],
-        ['Atender la ficha', 'Confirmar vigencia, precio y condiciones con Comercial. Si pide visita, registrar su horario preferido y asignar el caso.'],
+      id: 'compra', title: 'Quiero comprar',
+      summary: 'Búsqueda, ficha y visita',
+      decision: '¿Ya eligió un inmueble?',
+      branches: [
+        ['Busca opciones', 'Conservar compra y preguntar solo por la zona, el tipo o el presupuesto que falte.', [
+          ['Confirmar criterios', 'Comercial revisa el catálogo y comprueba la vigencia.'],
+          ['Hay coincidencias', 'Enviar opciones con precio, moneda y enlace. Si elige una ficha, continuar por esa consulta.'],
+          ['Sin coincidencias confirmadas', 'Proponer un ajuste concreto. Revisar de nuevo si la persona lo acepta.'],
+        ]],
+        ['Ya tiene una ficha', 'Identificar la publicación, responder los datos confirmados y reunir lo pendiente para Comercial.', [
+          ['Solicita visita', 'Conservar ficha y horario preferido. El asesor debe confirmar fecha, hora y modalidad.'],
+          ['El horario no está disponible', 'Proponer otro horario y conservar la misma solicitud.'],
+          ['Visita confirmada', 'Comunicar la cita. Después de la fecha, verificar si se realizó y registrar el resultado.'],
+        ]],
       ],
-      tags: ['Lead_Cliente', 'Cliente_Web'],
+      note: 'En el piloto, Comercial revisa y envía las opciones. Manychat podrá mostrarlas cuando se valide el catálogo integrado.',
     },
     {
-      title: 'Propietarios',
-      goal: 'Orientar a quien quiere vender, alquilar o actualizar su publicación.',
-      steps: [
-        ['Identificar qué quiere hacer', 'Distinguir vender, alquilar, corregir una publicación o revisar su titularidad.'],
-        ['Explicar cómo funciona', 'Orientar sobre la publicación con un agente. Oferta y Aliados confirma requisitos, costos y condiciones vigentes.'],
-        ['Conectar con el equipo', 'Conservar ciudad, zona, tipo y referencia si existe. Pedir un canal alternativo solo si facilita continuar y la persona lo elige.'],
+      id: 'venta', title: 'Quiero vender',
+      summary: 'Preparación y publicación del inmueble',
+      decision: '¿Quiere publicar o ya tiene una ficha?',
+      branches: [
+        ['Quiere publicar', 'Explicar el borrador privado y la publicación con un asesor.', [
+          ['Prefiere empezar por su cuenta', 'Compartir el portal de propietarios.'],
+          ['Pide ayuda', 'Recoger zona y tipo si faltan. Si ya tiene asesor, orientar sobre cómo invitarlo. Si necesita uno, conservar esa solicitud.'],
+          ['Oferta y Aliados', 'Recibe el contexto y orienta sobre el siguiente paso.'],
+        ]],
+        ['Ya tiene una ficha', 'Conservar el enlace y el cambio solicitado.', [
+          ['Editar, retirar o reclamar', 'Oferta y Aliados valida los permisos y comunica el resultado.'],
+        ]],
       ],
-      tags: ['Lead_Propietario'],
     },
     {
-      title: 'Asesores e inmobiliarias',
-      goal: 'Distinguir incorporación y soporte para llegar al equipo adecuado.',
-      steps: [
-        ['Identificar el estado', 'Preguntar si quiere incorporarse o si ya usa Suelo y necesita soporte.'],
-        ['Incorporación', 'Confirmar si trabaja de forma independiente o con una inmobiliaria y qué zonas atiende. Compartir la ruta de registro probada.'],
-        ['Soporte', 'Ubicar la ficha, cuenta o pantalla afectada. Conservar el problema y asignar al equipo correspondiente.'],
+      id: 'agente', title: 'Soy agente',
+      summary: 'Registro, cartera y soporte',
+      decision: '¿Qué necesita hacer el agente?',
+      branches: [
+        ['Incorporarse o publicar cartera', 'Compartir el portal de agentes. Si pide ayuda, conservar el tipo de agente y las zonas de trabajo.', [
+          ['Oferta y Aliados', 'Orienta sobre registro, publicación o importación de cartera.'],
+        ]],
+        ['Ya usa Suelo', 'Distinguir una gestión de publicación de un problema técnico.', [
+          ['Edición, retiro o titularidad', 'Oferta y Aliados recibe la ficha y la solicitud.'],
+          ['Acceso o falla del portal', 'Operaciones recibe el problema y la pantalla afectada.'],
+        ]],
+        ['Busca para un cliente', 'Ir a búsqueda con los criterios que el agente ya compartió.', []],
       ],
-      tags: ['Lead_Asesor', 'Soporte_Asesor'],
+    },
+  ];
+
+  const otherWorkflows = [
+    {
+      title: 'Entrada y decisión inicial',
+      decision: '¿La intención está clara?',
+      intro: 'En un DM, historia, anuncio o comentario que pasa a privado, conservar la referencia disponible.',
+      branches: [
+        ['Consulta concreta', 'Entrar directamente a la ruta correspondiente y aprovechar los datos que la persona ya dio.', []],
+        ['Saludo sin contexto', 'Mostrar Quiero comprar, Quiero vender, Soy agente y Otra consulta. Mantener una sola bienvenida.', []],
+        ['Mensaje ambiguo', 'Pedir una aclaración breve. Si sigue sin resolverse, pasar a Operaciones con el mensaje original.', []],
+      ],
+    },
+    {
+      title: 'Otra consulta',
+      decision: '¿Con qué podemos ayudar?',
+      branches: [
+        ['Alquiler', 'Distinguir si busca un inmueble o quiere publicar el suyo. En búsqueda, confirmar moneda y período.', []],
+        ['Consulta por una ficha', 'Pedir enlace o código solo si falta y derivar la validación a Comercial.', []],
+        ['Avance de alquiler', 'Explicar el servicio y enviar la evaluación al equipo del programa.', []],
+        ['Horario, contacto, app o cobertura', 'Responder con información general aprobada.', []],
+        ['Atención humana, soporte o reclamo', 'Conservar el contexto y pasar a Operaciones.', []],
+        ['Cobro reportado', 'Dar prioridad al caso en Operaciones. Indicar el canal autorizado si necesitan revisar un comprobante.', []],
+        ['Baja de avisos', 'Detener los avisos correspondientes y confirmar la baja tras verificar el cambio.', []],
+      ],
+    },
+    {
+      title: 'Traspaso y continuidad',
+      decision: '¿Cómo queda el caso?',
+      intro: 'Conservar contexto y pendiente, asignar al responsable o suplente, notificar y pausar el bot mientras atiende el equipo.',
+      branches: [
+        ['Pendiente', 'Anotar qué falta y quién dará la próxima actualización.', []],
+        ['Resuelto', 'Comunicar el resultado y registrarlo.', []],
+        ['Continúa por WhatsApp', 'Si la persona lo elige, compartir el canal oficial y conservar la referencia.', []],
+      ],
+      note: 'Registrar búsqueda, oferta vigente, solicitud, cita confirmada y visita realizada por separado. Dejar el origen como desconocido si falta evidencia.',
     },
   ];
 
@@ -88,43 +143,48 @@
     </div>`;
   }
 
+  function workflowDiagram({ decision, intro, branches, note }) {
+    return `
+      ${intro ? `<p class="comms-flow-intro">${escape(intro)}</p>` : ''}
+      <div class="comms-flow-decision">${escape(decision)}</div>
+      <ul class="comms-flow-branches">
+        ${branches.map(([label, detail, steps]) => `<li class="comms-flow-branch">
+          <div class="comms-flow-path">
+            <h4>${escape(label)}</h4><p>${escape(detail)}</p>
+          </div>
+          ${steps.length ? `<ul class="comms-flow-steps">${steps.map(([title, detail]) =>
+            `<li><strong>${escape(title)}</strong><p>${escape(detail)}</p></li>`).join('')}</ul>` : ''}
+        </li>`).join('')}
+      </ul>
+      ${note ? `<p class="card-note comms-flow-note">${escape(note)}</p>` : ''}`;
+  }
+
   function workflows() {
     return `<div class="stack">
-      <section class="card comms-card">
-        <div class="card-head"><div><h2>Cómo entra una conversación</h2><p class="card-note">Un DM, una historia o un anuncio pueden aportar contexto desde el primer mensaje.</p></div></div>
-        <ol class="comms-sequence">
-          <li><strong>Leer el motivo</strong><span>Si ya hay pregunta o ficha, ir directo al caso. Con un saludo, ofrecer opciones.</span></li>
-          <li><strong>Elegir una ruta</strong><span>El piloto distingue buscar opciones, consultar ficha y hablar con el equipo. Identificar propietario o asesor cuando corresponda.</span></li>
-          <li><strong>Resolver o derivar</strong><span>Ofrecer la acción siguiente y conservar los datos confirmados, la referencia y el origen disponible.</span></li>
-        </ol>
+      <section class="card comms-card comms-flow-card" aria-labelledby="comms-flow-heading">
+        <h2 id="comms-flow-heading">Rutas principales de Instagram</h2>
+        <div class="comms-routes" role="group" aria-label="Elegir ruta conversacional">
+          ${routes.map((route, index) => `<button type="button" class="comms-route-choice"
+            data-comms-route="${route.id}" aria-pressed="${index === 0}"
+            aria-controls="comms-route-${route.id}">
+            <span><strong>${escape(route.title)}</strong><small>${escape(route.summary)}</small></span>
+          </button>`).join('')}
+        </div>
+        ${routes.map((route, index) => `<section class="comms-flow-diagram"
+          id="comms-route-${route.id}" aria-label="Flujo de ${escape(route.title)}"${index ? ' hidden' : ''}>
+          ${workflowDiagram(route)}
+        </section>`).join('')}
       </section>
-      <div class="comms-routes">${routes.map((route) => `<section class="card comms-card">
-        <h2>${route.title}</h2><p class="card-note">${route.goal}</p>
-        <ol class="comms-route-steps">${route.steps.map(([title, detail]) =>
-          `<li><strong>${title}</strong><span>${detail}</span></li>`).join('')}</ol>
-        <div class="comms-tags" aria-label="Etiquetas propuestas">${route.tags.map((tag) => `<code>${tag}</code>`).join('')}</div>
-      </section>`).join('')}</div>
-      <div class="comms-columns">
-        <section class="card comms-card">
-          <h2>Traspaso a una persona</h2>
-          <ul class="comms-list">
-            <li>Derivar visitas, atención humana, reclamos, bajas, cobros sospechosos y datos decisivos que falten confirmar.</li>
-            <li>Entregar conversación, contexto, ficha o búsqueda, datos confirmados, pendientes y origen. Identificar al titular o suplente y el siguiente paso.</li>
-            <li>Pausar el bot mientras el asesor atiende. El texto libre puede completar la búsqueda. La pausa depende del turno y la ventana de envío se verifica por separado.</li>
-          </ul>
-        </section>
-        <section class="card comms-card">
-          <h2>Qué debe quedar registrado</h2>
-          <ul class="comms-list">
-            <li>Conservar el ID de la búsqueda y la consulta recibida. Guardar la referencia de anuncio cuando exista, y usar UTM en enlaces probados.</li>
-            <li>Medir por separado clic, conversación, búsqueda pertinente, opción vigente, solicitud, cita confirmada y visita realizada.</li>
-            <li>Marcar el origen como desconocido si falta evidencia. Las etiquetas indican la ruta y el CRM confirma el avance comercial.</li>
-          </ul>
-        </section>
-      </div>
+      <section class="card comms-card">
+        <h2>Entradas y rutas compartidas</h2>
+        ${otherWorkflows.map((flow) => `<details class="comms-detail comms-flow-detail">
+          <summary>${escape(flow.title)}</summary>
+          ${workflowDiagram(flow)}
+        </details>`).join('')}
+      </section>
       <section class="card comms-card">
         <h2>Comentarios que abren un DM</h2>
-        <p>Propuesta de segunda fase. Probar «INFO» o «PRECIO» en una publicación con ficha vigente. El mensaje privado empieza por la ficha del comentario y ofrece un siguiente paso comprobado.</p>
+        <p>En una segunda fase, probar «INFO» o «PRECIO» en una publicación con ficha vigente. El mensaje privado empieza por la ficha del comentario y ofrece un siguiente paso comprobado.</p>
       </section>
     </div>`;
   }
@@ -210,7 +270,7 @@
   }
 
   function mount(host, toast) {
-    const panels = [guidelines, workflows, library, activation];
+    const panels = [workflows, guidelines, library, activation];
     host.innerHTML = `<div class="stack comms">
       <div class="comms-tabs" role="tablist" aria-label="Comunicaciones">
         ${tabs.map(([id, label], index) => `<button type="button" role="tab" id="comms-tab-${id}"
@@ -243,6 +303,14 @@
     });
     tabButtons.forEach((button, index) => button.addEventListener('click', () => select(index, false)));
     root.querySelector('[data-comms-open]').addEventListener('click', () => select(2, true));
+    const routeButtons = [...root.querySelectorAll('[data-comms-route]')];
+    routeButtons.forEach((button) => button.addEventListener('click', () => {
+      routeButtons.forEach((routeButton) => {
+        const selected = routeButton === button;
+        routeButton.setAttribute('aria-pressed', String(selected));
+        root.querySelector('#' + routeButton.getAttribute('aria-controls')).hidden = !selected;
+      });
+    }));
     const resetResults = () => { limit = pageSize; results(libraryPanel, limit); };
     libraryPanel.querySelector('#comms-query').addEventListener('input', resetResults);
     libraryPanel.querySelector('#comms-group').addEventListener('change', resetResults);

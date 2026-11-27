@@ -55,13 +55,13 @@
 }
 .comms-list li + li { margin-top: 7px; }
 .comms-list strong, .comms-channels dt { color: var(--ink); }
-.comms-channels, .comms-sequence {
+.comms-channels {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin: 12px 0 0;
 }
-.comms-channels > div, .comms-sequence > li, .comms-answer {
+.comms-channels > div, .comms-answer {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--line);
@@ -71,31 +71,82 @@
 }
 .comms-channels dd, .comms-checks dd { margin: 4px 0 0; }
 .comms-channels dt, .comms-checks dt { font-weight: 600; }
-.comms-sequence { padding: 0; list-style: none; counter-reset: comms-step; }
-.comms-sequence li { counter-increment: comms-step; }
-.comms-sequence li::before {
-  content: counter(comms-step);
-  display: inline-grid;
-  place-items: center;
-  width: 23px;
-  height: 23px;
-  margin: 0 7px 6px 0;
-  border-radius: 50%;
-  background: var(--comms-tint);
-  color: var(--comms-accent);
-  font-size: 12px;
-  font-weight: 700;
+.comms-flow-card .comms-routes { margin-top: 14px; }
+.comms-route-choice {
+  min-width: 0;
+  min-height: 65px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f9faff;
+  text-align: left;
 }
-.comms-sequence span, .comms-route-steps span { display: block; color: var(--muted); line-height: 1.6; }
-.comms-route-steps { margin: 12px 0; padding-left: 20px; }
-.comms-route-steps li + li { margin-top: 8px; }
-.comms-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.comms-tags code {
-  padding: 3px 6px;
-  border-radius: 5px;
+.comms-route-choice strong, .comms-route-choice small { display: block; }
+.comms-route-choice small { margin-top: 3px; color: var(--muted); }
+.comms-route-choice:hover { border-color: var(--comms-accent); }
+.comms-route-choice[aria-pressed="true"] {
+  border-color: var(--comms-accent);
   background: var(--comms-tint);
   color: var(--comms-accent);
 }
+.comms-flow-diagram, .comms-flow-detail .comms-flow-decision { margin-top: 18px; }
+.comms-flow-intro { margin: 4px 0 0; color: var(--muted); }
+.comms-flow-decision {
+  width: fit-content;
+  margin-inline: auto;
+  padding: 8px 14px;
+  border-radius: 7px;
+  background: var(--comms-tint);
+  color: var(--comms-accent);
+  font-weight: 600;
+  text-align: center;
+}
+.comms-flow-branches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 14px;
+  padding: 0;
+  margin: 14px 0 0;
+  list-style: none;
+}
+.comms-flow-branch { min-width: 0; position: relative; }
+.comms-flow-branch::before {
+  content: '↓';
+  display: block;
+  color: var(--comms-accent);
+  text-align: center;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+.comms-flow-path, .comms-flow-steps li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #f9faff;
+}
+.comms-flow-path h4 { margin: 0 0 4px; font-size: 13px; }
+.comms-flow-path p, .comms-flow-steps p { color: var(--muted); line-height: 1.55; }
+.comms-flow-steps {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0 12px;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--line);
+  list-style: none;
+}
+.comms-flow-steps li { position: relative; background: var(--surface); }
+.comms-flow-steps li::before {
+  content: '';
+  position: absolute;
+  top: 17px;
+  right: 100%;
+  width: 13px;
+  border-top: 1px solid var(--line);
+}
+.comms-flow-steps strong { display: block; margin-bottom: 3px; }
+.comms-flow-note { margin: 14px 0 0; }
+.comms-flow-detail > .comms-flow-branches { margin-bottom: 12px; }
+.comms-flow-detail > .comms-flow-note { margin-bottom: 12px; }
 .comms-filters {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -167,12 +218,12 @@
 .comms-transcript p { margin-top: 2px; }
 .comms-more { margin-top: 10px; }
 
-@media (max-width: 1050px) {
-  .comms-routes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 700px) {
   .comms-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .comms-banner { align-items: start; flex-direction: column; }
-  .comms-columns, .comms-routes, .comms-channels, .comms-sequence, .comms-filters { grid-template-columns: minmax(0, 1fr); }
+  .comms-columns, .comms-channels, .comms-filters { grid-template-columns: minmax(0, 1fr); }
+  .comms-flow-card .comms-routes { gap: 6px; }
+  .comms-route-choice { padding: 7px; }
+  .comms-route-choice small { display: none; }
   .comms-card { padding: 14px; }
 }
