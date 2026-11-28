@@ -1,21 +1,52 @@
 import { converse, resumeAfterHandoff } from '../crm-pilot/conversacion-suelo.mjs';
-import { searchDemoListings } from '../crm-pilot/catalogo-demo.mjs';
 import { inspectListingMessage } from '../crm-pilot/entrada-conversacion.mjs';
 import { currentPermission } from '../crm-pilot/perfil-growth.mjs';
+import { listingById, listingPrice, searchForChannel, socialReply } from './canales.mjs';
 
 const get = (id) => document.getElementById(id);
 const transcript = get('transcript');
 const choices = get('choices');
 const form = get('composer');
 const input = get('message');
-const examples = [...get('examples').querySelectorAll('button')];
-
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const channels = {
+  app: {
+    label: 'In App', heading: 'Asistente de Suelo', guide: 'Dentro de Suelo',
+    detail: 'Afina tus criterios y compara las fichas con el contexto de tu búsqueda.',
+    examples: [
+      ['Comparar opciones en Chacao', 'Quiero comprar un apartamento en Chacao hasta 150 mil dólares con dos habitaciones y terraza si se puede'],
+      ['Alquilar · Mascotas y estacionamiento', 'Busco alquilar un apartamento en Chacao hasta 650 dólares al mes con gato y estacionamiento si se puede'],
+      ['Publicar mi inmueble', 'Quiero publicar mi apartamento en Valencia'],
+      ['Incorporar mi cartera', 'Soy agente y quiero publicar mi cartera']
+    ]
+  },
+  whatsapp: {
+    label: 'WhatsApp', heading: 'Suelo · Atención', guide: 'De la consulta a la visita',
+    detail: 'Completa lo indispensable, abre fichas en suelo.casa o pide ayuda a un asesor.',
+    examples: [
+      ['Comprar · Presupuesto abreviado', 'Quiero comprar un apartamento en Chacao hasta 150 mil'],
+      ['Alquilar · Período por confirmar', 'Busco alquilar un apartamento en Chacao hasta 650 dólares'],
+      ['Publicar un inmueble', 'Quiero publicar mi apartamento en Valencia'],
+      ['Incorporar mi cartera', 'Soy agente y quiero publicar mi cartera']
+    ]
+  },
+  social: {
+    label: 'Instagram y TikTok', heading: 'Suelo · Mensajes', guide: 'Una respuesta breve',
+    detail: 'Consulta disponibilidad y prueba cómo seguir en la app o por WhatsApp.',
+    examples: [
+      ['Comprobar disponibilidad', '¿Sigue disponible la ficha DEMO-01?'],
+      ['Probar una ficha sin confirmar', '¿Sigue disponible la ficha DEMO-99?'],
+      ['Buscar en Chacao', 'Busco comprar un apartamento en Chacao'],
+      ['Consultar como agente', 'Soy agente y quiero incorporar mi cartera']
+    ]
+  }
+};
 const fields = {
   zona: 'Zona', tipo: 'Tipo de inmueble', presupuesto: 'Presupuesto',
   requisitos: 'Requisitos', preferencias: 'Preferencias', asesor: 'Asesor',
   gestion: 'Gestión', organizacion: 'Organización', fichaReferencia: 'Ficha',
-  horarioPreferido: 'Horario propuesto', plazo: 'Plazo', uso: 'Uso',
-  superficieMinima: 'Superficie mínima', zonasAlternativas: 'Zonas alternativas',
+  horarioPreferido: 'Horario propuesto', superficieMinima: 'Superficie mínima',
+  zonasAlternativas: 'Zonas alternativas', uso: 'Uso', plazo: 'Plazo',
   topeFlexible: 'Presupuesto flexible'
 };
 const permissionLabels = { granted: 'Permiso otorgado', declined: 'Permiso rechazado', revoked: 'Permiso retirado' };
@@ -23,29 +54,33 @@ const optionLabels = {
   opcion_preparada: 'Mostrada en la demo', interes_expresado: 'Le interesa',
   opcion_descartada: 'Descartada', visita_solicitada: 'Visita solicitada'
 };
-const channel = 'web-piloto';
-let state;
-let simulatedCase;
-let eventNumber = 0;
+const sessions = new Map();
+let channel = 'app';
+const session = () => sessions.get(channel);
 
-function bubble(text, isUser = false) {
+function addBubble(text, author, topic = 'dialogue') {
   const paragraph = document.createElement('p');
-  paragraph.className = isUser ? 'bubble user' : 'bubble';
-  paragraph.setAttribute('aria-label', isUser ? 'Tú' : 'Asistente de Suelo');
+  paragraph.className = topic === 'handoff' ? 'bubble context' : author === 'Tú' ? 'bubble user' : 'bubble';
+  paragraph.setAttribute('aria-label', author);
   paragraph.textContent = text;
   transcript.append(paragraph);
   transcript.scrollTop = transcript.scrollHeight;
 }
 
+function remember(text, author, topic) {
+  session().messages.push([text, author, topic]);
+  addBubble(text, author, topic);
+}
+
 function renderReply(message) {
   choices.replaceChildren();
   if (!message) return;
-  bubble(message.text);
-  for (const [action, label] of message.choices) {
+  const actions = message.choices.filter(([action]) => channel !== 'whatsapp' || action !== 'afinar');
+  for (const [action, label] of actions) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
-    button.addEventListener('click', () => turn({ action }, label));
+    button.addEventListener('click', () => action.startsWith('demo:') ? switchFromSocial(action) : turn({ action }, label));
     choices.append(button);
   }
   for (const { label, url } of message.links) {
@@ -58,26 +93,76 @@ function renderReply(message) {
   }
 }
 
-function renderSummary() {
-  const request = state.requests.find(({ id }) => id === state.activeId) ?? state.requests.at(-1);
-  const summary = get('summary');
-  summary.replaceChildren();
-  summary.hidden = !request;
-  get('summary-status').textContent = request
-    ? { draft: 'En captura', confirmed: 'Confirmada', waiting_for_team: 'En atención del equipo', closed: 'Cerrada' }[request.status] ?? 'En captura'
-    : 'Aún no hay una consulta.';
-  if (!request) return;
+function activeRequest(state) {
+  return state?.requests?.find(({ id }) => id === state.activeId);
+}
 
-  const entries = Object.entries(fields)
-    .filter(([field]) => request.values[field] != null)
-    .map(([field, label]) => [label, request.values[field]]);
-  const permission = currentPermission(state, request.id, channel);
-  if (request.role === 'comprador') entries.push(['Avisos', permissionLabels[permission] ?? 'Sin decisión']);
-  const outcomes = new Map();
-  for (const event of request.activity ?? []) {
-    if (event.listingId && optionLabels[event.type]) outcomes.set(event.listingId, optionLabels[event.type]);
+function recommend(listing, criteria) {
+  const preferred = criteria?.preferred?.amenities ?? [];
+  const matched = preferred.filter((feature) => listing.features.includes(feature));
+  const missing = preferred.filter((feature) => !listing.features.includes(feature));
+  const notes = [];
+  notes.push(criteria?.zone === listing.zone ? 'Coincide con la zona principal.' : 'Está en una zona alternativa.');
+  if (criteria?.budget?.max !== undefined) notes.push('Dentro del presupuesto confirmado.');
+  if (matched.length) notes.push('Incluye ' + matched.join(', ').replaceAll('_', ' ') + '.');
+  if (missing.length) notes.push('Preferencia por cubrir: ' + missing.join(', ').replaceAll('_', ' ') + '.');
+  return notes.join(' ');
+}
+
+function renderProperties() {
+  const container = get('properties');
+  const { state, preview } = session();
+  const request = activeRequest(state);
+  const ids = request?.resultListingIds ?? (preview ? [preview] : []);
+  const listings = ids.map(listingById).filter(Boolean);
+  container.hidden = !listings.length || channel === 'social';
+  container.replaceChildren();
+  if (container.hidden) return;
+  for (const listing of listings) {
+    const card = document.createElement('article');
+    card.className = 'property';
+    const title = document.createElement('h3');
+    title.textContent = listing.type + ' en ' + listing.label;
+    const detail = document.createElement('p');
+    detail.textContent = listingPrice(listing) + ' · ' + listing.rooms + ' hab. · ' + listing.area + ' m²';
+    const note = document.createElement('p');
+    note.className = 'property-note';
+    note.textContent = channel === 'app' && request?.criteria
+      ? recommend(listing, request.criteria) : listing.id.toUpperCase() + ' · Ficha ficticia';
+    card.append(title, detail, note);
+    container.append(card);
   }
-  for (const entry of outcomes) entries.push(entry);
+}
+
+function renderSummary() {
+  const { state } = session();
+  const request = activeRequest(state) ?? state.requests?.at(-1);
+  const summary = get('summary');
+  const entries = [];
+  summary.replaceChildren();
+  get('summary-status').textContent = 'Aún no hay una consulta.';
+  if (channel === 'social' && state.availability) {
+    get('summary-status').textContent = state.availability;
+    if (state.reference) entries.push(['Ficha', state.reference]);
+  }
+  if (request) {
+    get('summary-status').textContent = {
+      draft: 'En captura', confirmed: 'Confirmada', waiting_for_team: 'En atención del equipo', closed: 'Cerrada'
+    }[request.status];
+    for (const [field, label] of Object.entries(fields)) {
+      if (request.values[field] != null) entries.push([label, request.values[field]]);
+    }
+    if (request.role === 'comprador') {
+      const permission = currentPermission(state, request.id, channel);
+      entries.push(['Avisos', permissionLabels[permission] ?? 'Sin decisión']);
+    }
+    const outcomes = new Map();
+    for (const event of request.activity ?? []) {
+      if (event.listingId && optionLabels[event.type]) outcomes.set(event.listingId, optionLabels[event.type]);
+    }
+    entries.push(...outcomes);
+  }
+  summary.hidden = !entries.length;
   for (const [label, value] of entries) {
     const name = document.createElement('dt');
     const detail = document.createElement('dd');
@@ -88,39 +173,94 @@ function renderSummary() {
 }
 
 function renderState() {
+  const { state, simulatedCase } = session();
   const paused = state.step === 'human';
   get('status').textContent = paused ? 'En atención del equipo' : 'Entorno de prueba';
   get('team').hidden = !paused;
-  get('team-context').textContent = paused
-    ? `Cola de ${simulatedCase.queue}. Puedes cerrar el caso aquí para probar la reanudación.` : '';
+  get('team-context').textContent = paused ? 'Cola de ' + simulatedCase.queue + '. Cierra el caso para retomar el chat.' : '';
   input.disabled = paused;
   get('send').disabled = paused;
-  for (const example of examples) example.disabled = state.step !== 'menu';
+  const exampleButtons = get('examples').querySelectorAll('button');
+  for (const example of exampleButtons) example.disabled = channel === 'social' ? false : state.step !== 'menu';
+  renderProperties();
   renderSummary();
 }
 
 function turn(event, display) {
-  const result = converse(state, { ...event, channel, evidence: `web-piloto:turno:${++eventNumber}` }, {
-    searchListings: searchDemoListings
-  });
-  state = result.state;
-  if (result.handoff) simulatedCase = result.handoff;
+  const current = session();
+  const result = channel === 'social' ? socialReply(current.state, event)
+    : converse(current.state, { ...event, channel, evidence: 'web-piloto:' + channel + ':' + ++current.eventNumber }, {
+      offerApp: channel === 'whatsapp',
+      searchListings: (request) => searchForChannel(channel, request)
+    });
+  current.state = result.state;
+  current.reply = result.message;
+  if (result.handoff) current.simulatedCase = result.handoff;
   if (display) {
     const inspected = event.text && inspectListingMessage(event.text);
-    bubble(inspected && !inspected.clean ? 'Mensaje omitido de la vista de prueba.' : display, true);
+    remember(inspected && !inspected.clean ? 'Mensaje omitido de la vista de prueba.' : display, 'Tú');
+    if (channel !== 'social') current.preview = undefined;
   }
+  if (result.message) remember(result.message.text, 'Asistente de Suelo');
   renderReply(result.message);
   renderState();
   if (display) (result.handoff ? get('close-case') : input).focus({ preventScroll: true });
 }
 
 function reset() {
-  state = undefined;
-  simulatedCase = undefined;
-  eventNumber = 0;
+  sessions.set(channel, { messages: [], eventNumber: 0, draft: '' });
   input.value = '';
   transcript.replaceChildren();
   turn({ text: '/start' });
+}
+
+function activate(next) {
+  if (session()) session().draft = input.value;
+  channel = next;
+  const config = channels[next];
+  const panel = get('channel-panel');
+  panel.dataset.channel = next;
+  panel.setAttribute('aria-labelledby', 'tab-' + next);
+  for (const tab of tabs) {
+    const active = tab.dataset.channel === next;
+    tab.tabIndex = active ? 0 : -1;
+    tab.setAttribute('aria-selected', String(active));
+  }
+  get('channel-name').textContent = config.label;
+  get('chat-heading').textContent = config.heading;
+  get('guide-title').textContent = config.guide;
+  get('guide-detail').textContent = config.detail;
+  const examples = get('examples');
+  examples.replaceChildren();
+  for (const [label, text] of config.examples) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', () => { input.value = text; input.focus(); });
+    examples.append(button);
+  }
+  if (!session()) return reset();
+  input.value = session().draft;
+  transcript.replaceChildren();
+  for (const message of session().messages) addBubble(...message);
+  renderReply(session().reply);
+  renderState();
+}
+
+function switchFromSocial(action) {
+  const { reference, search, availability } = session().state;
+  const target = action === 'demo:app' ? 'app' : 'whatsapp';
+  activate(target);
+  if (reference) {
+    remember('Referencia desde RRSS · ' + reference, 'Suelo', 'handoff');
+    if (availability === 'Disponible en la demo' && session().state.step === 'menu') {
+      session().preview = reference.toLowerCase();
+      renderProperties();
+    }
+    if (target === 'whatsapp' && session().state.step === 'menu') input.value = '¿Sigue disponible la ficha ' + reference + '?';
+  } else if (search && session().state.step === 'menu') input.value = search;
+  if (input.disabled) get('tab-' + target).focus();
+  else input.focus();
 }
 
 form.addEventListener('submit', (event) => {
@@ -130,18 +270,25 @@ form.addEventListener('submit', (event) => {
   input.value = '';
   turn({ text }, text);
 });
-
-for (const example of examples) {
-  example.addEventListener('click', () => {
-    input.value = example.dataset.example;
-    input.focus();
+for (const tab of tabs) {
+  tab.addEventListener('click', () => activate(tab.dataset.channel));
+  tab.addEventListener('keydown', (event) => {
+    const index = tabs.indexOf(tab);
+    const target = {
+      ArrowLeft: (index + tabs.length - 1) % tabs.length, ArrowRight: (index + 1) % tabs.length,
+      Home: 0, End: tabs.length - 1
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    activate(tabs[target].dataset.channel);
+    tabs[target].focus();
   });
 }
-
 get('close-case').addEventListener('click', () => {
-  if (!simulatedCase) return;
-  state = resumeAfterHandoff(state, simulatedCase.id);
-  simulatedCase = undefined;
+  const current = session();
+  if (!current.simulatedCase) return;
+  current.state = resumeAfterHandoff(current.state, current.simulatedCase.id);
+  current.simulatedCase = undefined;
   turn({ text: '/start' });
   input.focus({ preventScroll: true });
 });
@@ -149,7 +296,8 @@ get('reset').addEventListener('click', reset);
 
 if (typeof globalThis.crypto?.randomUUID === 'function') {
   get('reset').disabled = false;
-  reset();
+  activate(channel);
 } else {
   get('status').textContent = 'Abre el enlace HTTPS de la demo para iniciar la prueba.';
+  for (const tab of tabs) tab.disabled = true;
 }

@@ -81,3 +81,145 @@ dd { margin: 0; overflow-wrap: anywhere; }
   #transcript { height: clamp(145px, 29dvh, 260px); min-height: 145px; }
   #message { font-size: 16px; }
 }
+
+/* Each channel has a distinct palette and conversation surface. */
+.channel-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #eaf0fb;
+}
+.channel-tabs button {
+  min-width: 105px;
+  padding: .55rem .9rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: center;
+  font-weight: 600;
+}
+.channel-tabs button[aria-selected="true"] {
+  border-color: var(--line);
+  background: white;
+  color: #213baa;
+  box-shadow: 0 2px 5px #23395c15;
+}
+
+.layout {
+  --channel-accent: #2948cc;
+  --channel-soft: #edf1ff;
+  --chat-bg: #f5f7ff;
+  --reply-bg: #fff;
+  --person-bg: #2948cc;
+  --person-ink: #fff;
+  --chat-edge: #dce3f1;
+}
+.layout[data-channel="whatsapp"] {
+  --channel-accent: #075c48;
+  --channel-soft: #e9f6ef;
+  --chat-bg: #eef4ed;
+  --reply-bg: #fff;
+  --person-bg: #d7f2df;
+  --person-ink: #21382a;
+  --chat-edge: #cbded4;
+}
+.layout[data-channel="social"] {
+  --channel-accent: #852983;
+  --channel-soft: #fbeff8;
+  --chat-bg: #fff7fb;
+  --reply-bg: #fff;
+  --person-bg: #803bb2;
+  --person-ink: #fff;
+  --chat-edge: #edd8ed;
+}
+.chat {
+  border-color: var(--chat-edge);
+  border-radius: 19px;
+  box-shadow: 0 9px 26px #24345c0e;
+}
+.chat-header {
+  padding: 14px 15px;
+  background: var(--channel-soft);
+  border-color: var(--chat-edge);
+}
+.chat-header .channel-name {
+  margin-left: auto;
+  color: var(--channel-accent);
+  font-size: .75rem;
+  text-align: right;
+}
+.avatar {
+  flex: 0 0 36px;
+  background: var(--channel-accent);
+}
+[data-channel="whatsapp"] .avatar { border-radius: 50%; }
+[data-channel="social"] .avatar {
+  border-radius: 50%;
+  outline: 2px solid #c55b98;
+  outline-offset: 2px;
+  background: linear-gradient(140deg, #963291, #6741b3);
+}
+[data-channel="social"] .chat-header {
+  background: linear-gradient(115deg, #fff3f9, #f4eeff);
+}
+#transcript {
+  height: clamp(186px, 32dvh, 350px);
+  background: var(--chat-bg);
+}
+[data-channel="whatsapp"] #transcript {
+  background-color: var(--chat-bg);
+  background-image: radial-gradient(circle at center, #7caa8a2a 1px, transparent 1.2px),
+    radial-gradient(circle at center, #7caa8a14 1px, transparent 1.3px);
+  background-position: 0 0, 11px 11px;
+  background-size: 22px 22px;
+}
+[data-channel="social"] #transcript {
+  background: linear-gradient(160deg, #fff8fb, #f6f2ff);
+}
+.bubble {
+  background: var(--reply-bg);
+  border: 1px solid var(--chat-edge);
+}
+.bubble.user {
+  border-color: transparent;
+  background: var(--person-bg);
+  color: var(--person-ink);
+}
+[data-channel="social"] .bubble { border-radius: 16px; }
+.bubble.context {
+  align-self: center;
+  background: var(--channel-soft);
+  color: var(--channel-accent);
+  font-size: .78rem;
+  text-align: center;
+  border-radius: 100px;
+}
+#choices button, #choices a { color: var(--channel-accent); border-color: var(--chat-edge); }
+#choices button:hover, #choices a:hover { background: var(--channel-soft); }
+#send { background: var(--channel-accent); border-color: var(--channel-accent); }
+#send:hover:not(:disabled) { background: var(--channel-accent); filter: brightness(.88); }
+.channel-guide { background: var(--channel-soft); border-color: var(--chat-edge); }
+.channel-guide h2 { color: var(--channel-accent); }
+#properties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+  padding: 12px 14px 0;
+}
+.property {
+  padding: 10px 11px;
+  border: 1px solid var(--chat-edge);
+  border-radius: 11px;
+}
+.property h3 { margin: 0 0 3px; font-size: .89rem; }
+.property h3::first-letter { text-transform: uppercase; }
+.property p { font-size: .82rem; }
+.property-note { color: var(--muted); margin-top: 4px; }
+@media (max-width: 690px) {
+  .channel-tabs { display: flex; width: 100%; }
+  .channel-tabs button { min-width: 0; flex: 1; padding-inline: .35rem; }
+  #transcript { height: clamp(172px, 32dvh, 260px); }
+}

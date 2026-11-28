@@ -1,10 +1,12 @@
 import { searchProfile } from './perfil-growth.mjs';
 
-const listings = [
+export const demoListings = [
   { id: 'demo-01', label: 'Chacao', zone: 'chacao', type: 'apartamento', operation: 'compra', usd: 72000, rooms: 2, baths: 2, parking: 1, area: 84, features: ['estacionamiento', 'mascotas'], pets: ['perro', 'gato'] },
   { id: 'demo-02', label: 'Valencia', zone: 'valencia', type: 'apartamento', operation: 'compra', usd: 54000, rooms: 2, baths: 1, parking: 1, area: 70, features: ['estacionamiento'], pets: [] },
   { id: 'demo-03', label: 'Baruta', zone: 'baruta', type: 'casa', operation: 'compra', usd: 115000, rooms: 3, baths: 2, parking: 2, area: 148, features: ['jardin', 'mascotas', 'estacionamiento'], pets: ['perro', 'gato'] },
-  { id: 'demo-04', label: 'Chacao', zone: 'chacao', type: 'apartamento', operation: 'alquiler', usd: 650, rooms: 2, baths: 1, parking: 1, area: 68, features: ['estacionamiento', 'mascotas'], pets: ['gato'] }
+  { id: 'demo-04', label: 'Chacao', zone: 'chacao', type: 'apartamento', operation: 'alquiler', usd: 650, rooms: 2, baths: 1, parking: 1, area: 68, features: ['estacionamiento', 'mascotas'], pets: ['gato'] },
+  { id: 'demo-05', label: 'Altamira', zone: 'altamira', type: 'apartamento', operation: 'compra', usd: 138000, rooms: 3, baths: 2, parking: 2, area: 112, features: ['estacionamiento', 'terraza', 'ascensor'], pets: [] },
+  { id: 'demo-06', label: 'Valencia', zone: 'valencia', type: 'apartamento', operation: 'alquiler', usd: 520, rooms: 2, baths: 2, parking: 1, area: 76, features: ['estacionamiento', 'mascotas'], pets: ['perro', 'gato'] }
 ];
 
 function budgetRange(budget, operation, supplied) {
@@ -24,7 +26,7 @@ function preferenceMatches(listing, criteria) {
   ];
 }
 
-export function searchDemoListings(request) {
+export function searchDemoListings(request, listings = demoListings) {
   const { operation, values } = request;
   const criteria = searchProfile(request);
   const { zone, alternativeZones, propertyType, budget, required, preferred, minAreaM2 } = criteria;

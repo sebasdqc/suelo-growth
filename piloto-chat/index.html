@@ -18,15 +18,22 @@
     </header>
     <div class="intro">
       <h1>Piloto conversacional</h1>
-      <p>Prueba la atención de Suelo con datos ficticios. La conversación se borra al recargar.</p>
+      <p>Prueba cómo Suelo responde en cada canal con datos ficticios.</p>
     </div>
-    <div class="layout">
+    <nav class="channel-tabs" aria-label="Canal de la simulación" role="tablist">
+      <button id="tab-app" type="button" role="tab" aria-selected="true" aria-controls="channel-panel" data-channel="app">In App</button>
+      <button id="tab-whatsapp" type="button" role="tab" aria-selected="false" aria-controls="channel-panel" data-channel="whatsapp" tabindex="-1">WhatsApp</button>
+      <button id="tab-social" type="button" role="tab" aria-selected="false" aria-controls="channel-panel" data-channel="social" tabindex="-1">RRSS</button>
+    </nav>
+    <div class="layout" id="channel-panel" role="tabpanel" aria-labelledby="tab-app" data-channel="app">
       <section class="panel chat" aria-labelledby="chat-heading">
         <header class="chat-header">
           <div class="avatar" aria-hidden="true">S</div>
           <div><h2 id="chat-heading">Asistente de Suelo</h2><span id="status">Cargando asistente…</span></div>
+          <span id="channel-name" class="channel-name">In App</span>
         </header>
         <div id="transcript" role="log" aria-label="Conversación" tabindex="0"></div>
+        <div id="properties" aria-label="Opciones inmobiliarias" hidden></div>
         <div id="choices" aria-label="Opciones del asistente"></div>
         <div id="team" hidden>
           <strong>Traspaso simulado</strong>
@@ -41,15 +48,14 @@
         <noscript><p>Activa JavaScript para cargar el asistente de prueba.</p></noscript>
       </section>
       <aside class="side">
+        <section class="panel inspect channel-guide">
+          <h2 id="guide-title">Dentro de Suelo</h2>
+          <p id="guide-detail">Afina tu búsqueda y compara inmuebles con criterios confirmados.</p>
+        </section>
         <section class="panel inspect">
           <h2>Escenarios de prueba</h2>
-          <p>Elige un ejemplo para llenar el mensaje inicial o escribe el tuyo.</p>
-          <div id="examples">
-            <button type="button" data-example="Quiero comprar un apartamento en Chacao hasta 150 mil" disabled>Comprar · presupuesto abreviado</button>
-            <button type="button" data-example="Busco alquilar un apartamento en Chacao hasta 650 dólares" disabled>Alquilar · período pendiente</button>
-            <button type="button" data-example="Quiero publicar mi apartamento en Valencia" disabled>Publicar un inmueble</button>
-            <button type="button" data-example="Soy agente y quiero publicar mi cartera" disabled>Publicar una cartera</button>
-          </div>
+          <p>Elige un ejemplo y envíalo en el chat.</p>
+          <div id="examples"></div>
         </section>
         <section class="panel inspect">
           <h2>Registro de la consulta</h2>

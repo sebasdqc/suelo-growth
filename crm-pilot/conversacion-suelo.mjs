@@ -5,6 +5,7 @@ const APP_LINKS = [
   { label: 'App Store', url: 'https://apps.apple.com/app/id6830245745' },
   { label: 'Google Play', url: 'https://play.google.com/store/apps/details?id=casa.suelo.app' }
 ];
+const WEB_SEARCH = { label: 'Explorar inmuebles en suelo.casa', url: 'https://suelo.casa/search' };
 
 const MENU = [
   ['buscar', 'Comprar o alquilar inmueble'], ['publicar', 'Quiero publicar un inmueble'],
@@ -263,7 +264,7 @@ function result(state, request, searchListings, now) {
     const message = reply(text, [...matches.map(({ id, label }) => [`visita:${id}`, `Solicitar visita · ${label}`]),
       ...(matches.length ? [['evaluar', 'Evaluar una opción']] : []),
       ['afinar', 'Afinar búsqueda'], ['avisos', 'Avisos de esta búsqueda'],
-      ['corregir', 'Corregir búsqueda'], ['equipo', 'Hablar con el equipo'], ['nueva', 'Nueva consulta']]);
+      ['corregir', 'Corregir búsqueda'], ['equipo', 'Hablar con el equipo'], ['nueva', 'Nueva consulta']], [WEB_SEARCH]);
     return matches.length ? { ...message, listingExposure: {
       requestId: request.id, revision: request.revision, listingIds: request.resultListingIds
     } } : message;
@@ -392,7 +393,7 @@ export function resumeAfterHandoff(state, caseId) {
 }
 
 // Entrada y salida normalizadas. El transporte y la persistencia se resuelven fuera del flujo.
-export function converse(previous, event, { searchListings, makeId = () => globalThis.crypto.randomUUID(), now = new Date().toISOString() }) {
+export function converse(previous, event, { searchListings, makeId = () => globalThis.crypto.randomUUID(), now = new Date().toISOString(), offerApp = true }) {
   const state = structuredClone(previous ?? { profile: {}, requests: [], activeId: null, step: 'menu' });
   state.profile.growthId ??= globalThis.crypto.randomUUID();
   const { clean: raw = '', normalized: text = '', rejected, listingRef } = inspectListingMessage(event.text);
@@ -432,7 +433,7 @@ export function converse(previous, event, { searchListings, makeId = () => globa
   }
   if (state.pending && (action === 'cancelar_aclaracion' || declined)) {
     delete state.pending;
-    return converse(state, { action: 'continuar' }, { searchListings, makeId, now });
+    return converse(state, { action: 'continuar' }, { searchListings, makeId, now, offerApp });
   }
   if (paymentReport && /^me (?:pidieron|piden|cobraron) (?:(?:un|el) )?(?:pago|deposito|adelanto)[.!]?$/.test(text)) {
     state.pending = { kind: 'reporte' };
@@ -486,7 +487,9 @@ export function converse(previous, event, { searchListings, makeId = () => globa
   }
   if (action === 'sin_app') {
     state.profile.appOffer = { ...state.profile.appOffer, status: 'declined', answeredAt: now };
-    return finish(state, reply('Claro, podemos seguir por aquí.', [['continuar', 'Continuar por aquí']]));
+    return finish(state, reply(request?.role === 'comprador'
+      ? 'Podemos seguir por aquí. Puedes volver a tus opciones de prueba o explorar el catálogo público de Suelo desde el navegador.'
+      : 'Claro, podemos seguir por aquí.', [['continuar', 'Continuar por aquí']], request?.role === 'comprador' ? [WEB_SEARCH] : []));
   }
   if (action === 'nueva' || action === '/start' || action === '/menu') {
     delete state.pending;
@@ -541,7 +544,7 @@ export function converse(previous, event, { searchListings, makeId = () => globa
       if (field === 'presupuesto') delete request.budgetDraft;
     } else if (field === 'presupuesto' && request.budgetDraft &&
       ['moneda:USD', 'moneda:VES', 'periodo:al mes', 'periodo:al día'].includes(action)) {
-      return converse(state, { ...event, action: undefined, text: action.split(':')[1] }, { searchListings, makeId, now });
+      return converse(state, { ...event, action: undefined, text: action.split(':')[1] }, { searchListings, makeId, now, offerApp });
     } else if (!event.action && raw) {
       let value = fieldValue(field, raw, request);
       if (field === 'presupuesto' && value === null) {
@@ -591,7 +594,8 @@ export function converse(previous, event, { searchListings, makeId = () => globa
       recordActivity(request, 'perfil_confirmado', now, { revision: request.revision, criteria: request.criteria });
     }
     if (isSupport(request)) return handoff(state, request, 'soporte', makeId(), now);
-    return finish(state, appOffer(state, request, result(state, request, searchListings, now), now));
+    const message = result(state, request, searchListings, now);
+    return finish(state, offerApp ? appOffer(state, request, message, now) : message);
   }
   if (state.step === 'result' && event.action && action.startsWith('visita:')) {
     const id = action.slice(7);
