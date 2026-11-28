@@ -7,14 +7,17 @@
   <meta name="referrer" content="no-referrer">
   <title>Piloto conversacional · Suelo</title>
   <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="piloto.css?v=rrss-claro">
-  <script type="module" src="piloto.mjs?v=rrss-claro"></script>
+  <link rel="stylesheet" href="piloto.css?v=crm-conversaciones">
+  <script type="module" src="piloto.mjs?v=crm-conversaciones"></script>
 </head>
 <body>
   <main class="shell">
     <header class="site-header">
       <a class="brand" href="../index.html#comunicaciones"><img src="../assets/suelo.svg" alt="Suelo"></a>
-      <button type="button" id="reset" class="reset" disabled>Reiniciar prueba</button>
+      <div class="header-actions">
+        <button type="button" id="open-crm" class="open-crm" disabled>CRM · Conversaciones</button>
+        <button type="button" id="reset" class="reset" disabled>Reiniciar prueba</button>
+      </div>
     </header>
     <div class="intro">
       <h1>Piloto conversacional</h1>
@@ -75,5 +78,20 @@
       </aside>
     </div>
   </main>
+  <dialog id="crm-board" aria-labelledby="crm-title">
+    <header class="board-header">
+      <div><h2 id="crm-title">Conversaciones del CRM de prueba</h2><p>Interacciones ficticias de esta pestaña.</p></div>
+      <form method="dialog"><button type="submit">Cerrar</button></form>
+    </header>
+    <p id="crm-empty" hidden>Envía un mensaje en el piloto para que aparezca aquí.</p>
+    <div id="crm-columns" aria-label="Kanban de conversaciones"></div>
+    <section id="crm-thread" aria-labelledby="crm-thread-title" hidden>
+      <header class="board-header">
+        <h3 id="crm-thread-title"></h3>
+        <button type="button" id="crm-resume">Volver al chat</button>
+      </header>
+      <ol id="crm-messages" aria-label="Historial de mensajes"></ol>
+    </section>
+  </dialog>
 </body>
 </html>

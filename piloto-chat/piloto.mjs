@@ -55,9 +55,83 @@ const optionLabels = {
   opcion_descartada: 'Descartada', visita_solicitada: 'Visita solicitada'
 };
 const sessions = new Map();
+const archived = [];
 const clock = new Intl.DateTimeFormat('es-VE', { hour: 'numeric', minute: '2-digit' });
 let channel = 'app';
 const session = () => sessions.get(channel);
+const board = get('crm-board');
+const stages = [['new', 'Nuevas'], ['conversation', 'En conversación'], ['queued', 'En cola'], ['resolved', 'Resueltas']];
+
+function crmEntry(mode, current) {
+  const received = current.messages.filter(([, author, topic]) => author === 'Tú' || topic === 'handoff');
+  if (!received.length) return null;
+  const { state, simulatedCase } = current;
+  const request = activeRequest(state) ?? state.requests?.at(-1);
+  const summary = request?.values;
+  const label = summary?.fichaReferencia ?? state.reference ?? [summary?.tipo, summary?.zona].filter(Boolean).join(' en ');
+  const stage = simulatedCase ? 'queued' : current.resolved ? 'resolved' : state.step && state.step !== 'menu' || state.availability
+    ? 'conversation' : 'new';
+  return { mode, stage, received: received.length, label: label || 'Consulta de prueba',
+    queue: simulatedCase?.queue, latest: current.messages.at(-1)?.[3], messages: current.messages };
+}
+
+function viewCrmThread(entry) {
+  get('crm-thread-title').textContent = channels[entry.mode].label + ' · ' + entry.label;
+  get('crm-resume').hidden = Boolean(entry.archived);
+  get('crm-resume').onclick = () => {
+    board.close();
+    activate(entry.mode);
+    get('tab-' + entry.mode).focus();
+  };
+  const list = get('crm-messages');
+  list.replaceChildren();
+  for (const [text, author, , time] of entry.messages) {
+    const item = document.createElement('li');
+    const meta = document.createElement('strong');
+    meta.textContent = author + (time ? ' · ' + clock.format(time) : '');
+    const body = document.createElement('p');
+    body.textContent = text;
+    item.append(meta, body);
+    list.append(item);
+  }
+  get('crm-thread').hidden = false;
+  get('crm-thread').scrollIntoView({ block: 'nearest' });
+}
+
+function openCrm() {
+  const entries = [...sessions].map(([mode, current]) => crmEntry(mode, current)).filter(Boolean).concat(archived)
+    .sort((a, b) => b.latest - a.latest);
+  get('crm-empty').hidden = Boolean(entries.length);
+  get('crm-thread').hidden = true;
+  const columns = get('crm-columns');
+  columns.replaceChildren();
+  for (const [stage, label] of stages) {
+    const lane = document.createElement('section');
+    lane.className = 'crm-lane';
+    const cards = entries.filter((entry) => entry.stage === stage);
+    const title = document.createElement('h3');
+    title.textContent = label + ' · ' + cards.length;
+    lane.append(title);
+    for (const entry of cards) {
+      const card = document.createElement('article');
+      const details = document.createElement('small');
+      details.textContent = channels[entry.mode].label + ' · ' + clock.format(entry.latest);
+      const name = document.createElement('h4');
+      name.textContent = entry.label;
+      const summary = document.createElement('p');
+      summary.textContent = entry.queue ?? (entry.received + (entry.received === 1 ? ' interacción' : ' interacciones'));
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Ver conversación';
+      button.setAttribute('aria-label', 'Ver conversación: ' + channels[entry.mode].label + ' · ' + entry.label);
+      button.addEventListener('click', () => viewCrmThread(entry));
+      card.append(details, name, summary, button);
+      lane.append(card);
+    }
+    columns.append(lane);
+  }
+  board.showModal();
+}
 
 function mountTranscript() {
   transcript.replaceChildren();
@@ -217,6 +291,7 @@ function turn(event, display) {
   current.reply = result.message;
   if (result.handoff) current.simulatedCase = result.handoff;
   if (display) {
+    current.resolved = false;
     const inspected = event.text && inspectListingMessage(event.text);
     remember(inspected && !inspected.clean ? 'Mensaje omitido de la vista de prueba.' : display, 'Tú');
     if (channel !== 'social') current.preview = undefined;
@@ -228,6 +303,12 @@ function turn(event, display) {
 }
 
 function reset() {
+  const previous = session();
+  const entry = previous && crmEntry(channel, previous);
+  if (entry) {
+    archived.unshift({ ...entry, archived: true });
+    if (archived.length > 12) archived.pop();
+  }
   sessions.set(channel, { messages: [], eventNumber: 0, draft: '', startedAt: new Date() });
   input.value = '';
   mountTranscript();
@@ -309,13 +390,16 @@ get('close-case').addEventListener('click', () => {
   if (!current.simulatedCase) return;
   current.state = resumeAfterHandoff(current.state, current.simulatedCase.id);
   current.simulatedCase = undefined;
+  current.resolved = true;
   turn({ text: '/start' });
   input.focus({ preventScroll: true });
 });
 get('reset').addEventListener('click', reset);
+get('open-crm').addEventListener('click', openCrm);
 
 if (typeof globalThis.crypto?.randomUUID === 'function') {
   get('reset').disabled = false;
+  get('open-crm').disabled = false;
   activate(channel);
 } else {
   get('status').textContent = 'Abre el enlace HTTPS de la demo para iniciar la prueba.';
