@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Piloto conversacional · Suelo</title>
+  <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="piloto.css">
+  <script type="module" src="piloto.mjs"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="site-header">
+      <a class="brand" href="../index.html#comunicaciones"><img src="../assets/suelo.svg" alt="Suelo"></a>
+      <button type="button" id="reset" class="reset" disabled>Reiniciar prueba</button>
+    </header>
+    <div class="intro">
+      <h1>Piloto conversacional</h1>
+      <p>Prueba la atención de Suelo con datos ficticios. La conversación se borra al recargar.</p>
+    </div>
+    <div class="layout">
+      <section class="panel chat" aria-labelledby="chat-heading">
+        <header class="chat-header">
+          <div class="avatar" aria-hidden="true">S</div>
+          <div><h2 id="chat-heading">Asistente de Suelo</h2><span id="status">Cargando asistente…</span></div>
+        </header>
+        <div id="transcript" role="log" aria-label="Conversación" tabindex="0"></div>
+        <div id="choices" aria-label="Opciones del asistente"></div>
+        <div id="team" hidden>
+          <strong>Traspaso simulado</strong>
+          <p id="team-context"></p>
+          <button type="button" id="close-case">Cerrar caso y volver al menú</button>
+        </div>
+        <form id="composer" autocomplete="off">
+          <label class="visually-hidden" for="message">Tu mensaje</label>
+          <input id="message" placeholder="Escribe tu mensaje…" maxlength="500" required disabled>
+          <button type="submit" id="send" disabled>Enviar</button>
+        </form>
+        <noscript><p>Activa JavaScript para cargar el asistente de prueba.</p></noscript>
+      </section>
+      <aside class="side">
+        <section class="panel inspect">
+          <h2>Escenarios de prueba</h2>
+          <p>Elige un ejemplo para llenar el mensaje inicial o escribe el tuyo.</p>
+          <div id="examples">
+            <button type="button" data-example="Quiero comprar un apartamento en Chacao hasta 150 mil" disabled>Comprar · presupuesto abreviado</button>
+            <button type="button" data-example="Busco alquilar un apartamento en Chacao hasta 650 dólares" disabled>Alquilar · período pendiente</button>
+            <button type="button" data-example="Quiero publicar mi apartamento en Valencia" disabled>Publicar un inmueble</button>
+            <button type="button" data-example="Soy agente y quiero publicar mi cartera" disabled>Publicar una cartera</button>
+          </div>
+        </section>
+        <section class="panel inspect">
+          <h2>Registro de la consulta</h2>
+          <p id="summary-status">Aún no hay una consulta.</p>
+          <dl id="summary" hidden></dl>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

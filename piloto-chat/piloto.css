@@ -1,0 +1,83 @@
+@font-face {
+  font-family: Poppins;
+  src: url("../assets/poppins-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Poppins;
+  src: url("../assets/poppins-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --ink: #172142;
+  --muted: #525f78;
+  --line: #dce3f1;
+  --blue: #2948cc;
+  --tint: #eef2ff;
+  background: #f5f7fc;
+  color: var(--ink);
+  font: 400 14px/1.55 Poppins, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+button, input { font: inherit; }
+button, #choices a {
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: #fff;
+  color: var(--blue);
+  padding: .55rem .75rem;
+  cursor: pointer;
+  text-align: left;
+}
+button:hover:not(:disabled), #choices a:hover { background: var(--tint); }
+button:disabled { cursor: default; opacity: .68; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.65rem, 4vw, 2.55rem); line-height: 1.15; letter-spacing: -.045em; }
+h2 { font-size: 1.05rem; }
+.shell { width: min(1050px, calc(100% - 32px)); margin-inline: auto; padding: 16px 0 32px; }
+.site-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: inline-grid; place-items: center; width: 74px; height: 46px; }
+.brand img { width: 74px; height: 46px; object-fit: contain; }
+.intro { margin-block: 18px 20px; }
+.intro p { margin-top: 7px; color: var(--muted); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 310px); gap: 16px; align-items: start; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.chat-header { display: flex; align-items: center; gap: 10px; padding: 12px 15px; border-bottom: 1px solid var(--line); }
+.chat-header span { color: var(--muted); font-size: .87rem; }
+.avatar { display: grid; place-items: center; width: 36px; aspect-ratio: 1; border-radius: 11px; background: var(--blue); color: #fff; font-weight: 600; }
+#transcript { min-height: 150px; height: clamp(150px, 32dvh, 310px); display: flex; flex-direction: column; gap: 10px; padding: 15px; overflow: auto; background: #fafbfe; }
+.bubble { max-width: min(90%, 520px); align-self: flex-start; padding: 9px 12px; border-radius: 4px 13px 13px; background: var(--tint); overflow-wrap: anywhere; white-space: pre-wrap; }
+.bubble.user { align-self: flex-end; border-radius: 13px 4px 13px 13px; background: var(--blue); color: #fff; }
+#choices { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 10px 14px; max-height: 180px; overflow: auto; }
+#choices:empty { display: none; }
+#choices button, #choices a { font-size: .87rem; }
+#choices a { text-decoration: none; }
+#team { margin: 8px 14px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+#team p { margin-block: 4px 8px; overflow-wrap: anywhere; }
+#composer { display: flex; gap: 8px; padding: 11px 14px; border-top: 1px solid var(--line); }
+#message { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 9px; padding: 9px; color: var(--ink); }
+#send { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 600; }
+#send:hover:not(:disabled) { background: #213bb0; }
+.side { display: grid; gap: 12px; }
+.inspect { padding: 14px; }
+.inspect p { color: var(--muted); margin-block: 4px 7px; font-size: .9rem; }
+#examples { display: grid; gap: 6px; }
+dl { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px 10px; margin: 0; font-size: .88rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+
+@media (max-width: 690px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .shell { width: calc(100% - 20px); padding-top: 9px; }
+  .intro { margin-block: 12px 14px; }
+  #transcript { height: clamp(145px, 29dvh, 260px); min-height: 145px; }
+  #message { font-size: 16px; }
+}

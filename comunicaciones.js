@@ -124,7 +124,10 @@
       <section class="card comms-banner">
         <div><h2>Ayuda a la persona a dar el siguiente paso</h2>
         <p>Suelo reúne inmuebles en venta y alquiler en Venezuela. La conversación ayuda a encontrar opciones, entender sus condiciones y coordinar con la persona que puede confirmarlas.</p></div>
-        <button type="button" class="button secondary" data-comms-open="biblioteca">Buscar una respuesta</button>
+        <div>
+          <a class="button secondary" href="piloto-chat/index.html">Probar el asistente</a>
+          <button type="button" class="button secondary" data-comms-open="biblioteca">Buscar una respuesta</button>
+        </div>
       </section>
       <div class="comms-columns">
         <section class="card comms-card">
