@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Piloto conversacional · Suelo</title>
   <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="piloto.css?v=chat-oscuro">
-  <script type="module" src="piloto.mjs?v=chat-oscuro"></script>
+  <link rel="stylesheet" href="piloto.css?v=rrss-claro">
+  <script type="module" src="piloto.mjs?v=rrss-claro"></script>
 </head>
 <body>
   <main class="shell">
@@ -28,16 +28,19 @@
     <div class="layout" id="channel-panel" role="tabpanel" aria-labelledby="tab-app" data-channel="app">
       <section class="panel chat" aria-labelledby="chat-heading">
         <header class="chat-header">
-          <div class="avatar" aria-hidden="true">S</div>
+          <div class="avatar chat-monogram" aria-hidden="true">S</div>
+          <div class="avatar social-avatar" aria-hidden="true"><img src="../assets/suelo.svg" alt=""></div>
           <div><h2 id="chat-heading">Asistente de Suelo</h2><span id="status">Cargando asistente…</span></div>
           <span id="channel-name" class="channel-name">In App</span>
         </header>
         <div id="transcript" role="log" aria-label="Conversación" tabindex="0"></div>
         <template id="social-profile">
           <div class="dm-profile">
-            <span class="avatar dm-avatar" aria-hidden="true">S</span>
+            <span class="avatar dm-avatar" aria-hidden="true"><img src="../assets/suelo.svg" alt=""></span>
             <strong>Suelo</strong>
-            <span>Inmuebles en Venezuela</span>
+            <span class="dm-username">@suelo.casa</span>
+            <span>Encuentra inmuebles en venta y alquiler en Venezuela.</span>
+            <a class="dm-profile-link" href="https://www.instagram.com/suelo.casa/" target="_blank" rel="noopener noreferrer">Ver perfil <span aria-hidden="true">↗</span></a>
           </div>
         </template>
         <div id="properties" aria-label="Opciones inmobiliarias" hidden></div>

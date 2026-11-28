@@ -31,7 +31,7 @@ const channels = {
     ]
   },
   social: {
-    label: 'Instagram DM', heading: 'Suelo', subtitle: 'Mensaje directo · Demo', guide: 'Instagram y TikTok',
+    label: 'Instagram DM', heading: '@suelo.casa', subtitle: 'Suelo · Conversación de prueba', guide: 'Instagram y TikTok',
     detail: 'Consulta disponibilidad y prueba cómo seguir en la app o por WhatsApp.',
     examples: [
       ['Comprobar disponibilidad', '¿Sigue disponible la ficha DEMO-01?'],
@@ -65,7 +65,7 @@ function mountTranscript() {
   if (channel === 'app') return;
   const date = document.createElement('p');
   date.className = 'chat-date';
-  date.textContent = 'Hoy';
+  date.textContent = channel === 'social' ? 'Hoy · ' + clock.format(session().startedAt) : 'Hoy';
   transcript.append(date);
 }
 
@@ -74,7 +74,7 @@ function addBubble(text, author, topic, time) {
   paragraph.className = topic === 'handoff' ? 'bubble context' : author === 'Tú' ? 'bubble user' : 'bubble';
   paragraph.setAttribute('aria-label', author);
   paragraph.append(text);
-  if (time && topic !== 'handoff' && channel !== 'app') {
+  if (time && topic !== 'handoff' && channel === 'whatsapp') {
     const timestamp = document.createElement('time');
     timestamp.className = 'bubble-time';
     timestamp.dateTime = time.toISOString();
@@ -228,7 +228,7 @@ function turn(event, display) {
 }
 
 function reset() {
-  sessions.set(channel, { messages: [], eventNumber: 0, draft: '' });
+  sessions.set(channel, { messages: [], eventNumber: 0, draft: '', startedAt: new Date() });
   input.value = '';
   mountTranscript();
   turn({ text: '/start' });
