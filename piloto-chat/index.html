@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Piloto conversacional · Suelo</title>
   <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="piloto.css">
-  <script type="module" src="piloto.mjs"></script>
+  <link rel="stylesheet" href="piloto.css?v=chat-oscuro">
+  <script type="module" src="piloto.mjs?v=chat-oscuro"></script>
 </head>
 <body>
   <main class="shell">
@@ -33,6 +33,13 @@
           <span id="channel-name" class="channel-name">In App</span>
         </header>
         <div id="transcript" role="log" aria-label="Conversación" tabindex="0"></div>
+        <template id="social-profile">
+          <div class="dm-profile">
+            <span class="avatar dm-avatar" aria-hidden="true">S</span>
+            <strong>Suelo</strong>
+            <span>Inmuebles en Venezuela</span>
+          </div>
+        </template>
         <div id="properties" aria-label="Opciones inmobiliarias" hidden></div>
         <div id="choices" aria-label="Opciones del asistente"></div>
         <div id="team" hidden>
@@ -43,7 +50,7 @@
         <form id="composer" autocomplete="off">
           <label class="visually-hidden" for="message">Tu mensaje</label>
           <input id="message" placeholder="Escribe tu mensaje…" maxlength="500" required disabled>
-          <button type="submit" id="send" disabled>Enviar</button>
+          <button type="submit" id="send" aria-label="Enviar" disabled><span class="send-text">Enviar</span><span class="send-symbol" aria-hidden="true"></span></button>
         </form>
         <noscript><p>Activa JavaScript para cargar el asistente de prueba.</p></noscript>
       </section>

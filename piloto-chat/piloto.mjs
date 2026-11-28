@@ -21,7 +21,7 @@ const channels = {
     ]
   },
   whatsapp: {
-    label: 'WhatsApp', heading: 'Suelo · Atención', guide: 'De la consulta a la visita',
+    label: 'WhatsApp', heading: 'Suelo', subtitle: 'Atención inmobiliaria · Demo', guide: 'De la consulta a la visita',
     detail: 'Completa lo indispensable, abre fichas en suelo.casa o pide ayuda a un asesor.',
     examples: [
       ['Comprar · Presupuesto abreviado', 'Quiero comprar un apartamento en Chacao hasta 150 mil'],
@@ -31,7 +31,7 @@ const channels = {
     ]
   },
   social: {
-    label: 'Instagram y TikTok', heading: 'Suelo · Mensajes', guide: 'Una respuesta breve',
+    label: 'Instagram DM', heading: 'Suelo', subtitle: 'Mensaje directo · Demo', guide: 'Instagram y TikTok',
     detail: 'Consulta disponibilidad y prueba cómo seguir en la app o por WhatsApp.',
     examples: [
       ['Comprobar disponibilidad', '¿Sigue disponible la ficha DEMO-01?'],
@@ -55,21 +55,41 @@ const optionLabels = {
   opcion_descartada: 'Descartada', visita_solicitada: 'Visita solicitada'
 };
 const sessions = new Map();
+const clock = new Intl.DateTimeFormat('es-VE', { hour: 'numeric', minute: '2-digit' });
 let channel = 'app';
 const session = () => sessions.get(channel);
 
-function addBubble(text, author, topic = 'dialogue') {
+function mountTranscript() {
+  transcript.replaceChildren();
+  if (channel === 'social') transcript.append(get('social-profile').content.cloneNode(true));
+  if (channel === 'app') return;
+  const date = document.createElement('p');
+  date.className = 'chat-date';
+  date.textContent = 'Hoy';
+  transcript.append(date);
+}
+
+function addBubble(text, author, topic, time) {
   const paragraph = document.createElement('p');
   paragraph.className = topic === 'handoff' ? 'bubble context' : author === 'Tú' ? 'bubble user' : 'bubble';
   paragraph.setAttribute('aria-label', author);
-  paragraph.textContent = text;
+  paragraph.append(text);
+  if (time && topic !== 'handoff' && channel !== 'app') {
+    const timestamp = document.createElement('time');
+    timestamp.className = 'bubble-time';
+    timestamp.dateTime = time.toISOString();
+    timestamp.textContent = clock.format(time);
+    paragraph.append(timestamp);
+  }
+  const preserveProfile = channel === 'social' && transcript.scrollTop === 0 && transcript.children.length <= 2;
   transcript.append(paragraph);
-  transcript.scrollTop = transcript.scrollHeight;
+  if (!preserveProfile) transcript.scrollTop = transcript.scrollHeight;
 }
 
 function remember(text, author, topic) {
-  session().messages.push([text, author, topic]);
-  addBubble(text, author, topic);
+  const message = [text, author, topic, new Date()];
+  session().messages.push(message);
+  addBubble(...message);
 }
 
 function renderReply(message) {
@@ -175,7 +195,7 @@ function renderSummary() {
 function renderState() {
   const { state, simulatedCase } = session();
   const paused = state.step === 'human';
-  get('status').textContent = paused ? 'En atención del equipo' : 'Entorno de prueba';
+  get('status').textContent = paused ? 'En atención del equipo' : channels[channel].subtitle ?? 'Entorno de prueba';
   get('team').hidden = !paused;
   get('team-context').textContent = paused ? 'Cola de ' + simulatedCase.queue + '. Cierra el caso para retomar el chat.' : '';
   input.disabled = paused;
@@ -210,7 +230,7 @@ function turn(event, display) {
 function reset() {
   sessions.set(channel, { messages: [], eventNumber: 0, draft: '' });
   input.value = '';
-  transcript.replaceChildren();
+  mountTranscript();
   turn({ text: '/start' });
 }
 
@@ -241,7 +261,7 @@ function activate(next) {
   }
   if (!session()) return reset();
   input.value = session().draft;
-  transcript.replaceChildren();
+  mountTranscript();
   for (const message of session().messages) addBubble(...message);
   renderReply(session().reply);
   renderState();
