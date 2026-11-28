@@ -7,22 +7,25 @@ import { contactHref, contactProfile, contactRoute, timelineLabels } from './con
 const $ = (selector) => document.querySelector(selector);
 const pages = {
   resumen: ['Resumen', 'Búsquedas, atención y visitas en un solo lugar.'],
-  mensajes: ['Conversaciones', 'Sigue los mensajes de Instagram, Messenger y WhatsApp por etapa.'],
+  mensajes: ['Bandeja', 'Atiende conversaciones y sigue los traspasos al equipo.'],
   entradas: ['Entradas de WhatsApp', 'Convierte conversaciones recibidas en búsquedas y casos.'],
   casos: ['Bandeja de casos', 'Asigna consultas y registra la atención del equipo.'],
   contactos: ['Contactos', 'Consulta el perfil y las búsquedas de cada persona.'],
   busquedas: ['Búsquedas', 'Revisa criterios, preferencias y próximos pasos.'],
   inventario: ['Inventario', 'Mantén al día la disponibilidad y los datos de las fichas.'],
-  agenda: ['Agenda', 'Coordina visitas y confirma su resultado.'],
+  agenda: ['Visitas', 'Coordina las visitas y registra su resultado.'],
   automatizaciones: ['Automatizaciones', 'Revisa tareas internas y simula avisos por canal.'],
   respuestas: ['Respuestas guardadas', 'Copia textos aprobados para atender desde la bandeja del canal.'],
   reportes: ['Reportes', 'Consulta resultados confirmados por período.']
 };
-const groups = [['Operación',['resumen','mensajes','entradas','casos','contactos','busquedas','inventario','agenda']],
-  ['Configuración',['automatizaciones','respuestas','reportes']]];
+const mainNavigation = ['mensajes','contactos','agenda','inventario'];
+const moreNavigation = ['reportes','resumen','automatizaciones'];
+const navigationSection = { entradas:'mensajes', casos:'mensajes', busquedas:'contactos', respuestas:'mensajes' };
+const inboxViews = { todas:'Todas', mias:'Mis pendientes', sin_asignar:'Sin asignar', revision:'Por revisar' };
+const visitViews = { todas:'Todas', solicitudes:'Por confirmar', proximas:'Próximas', resultado:'Por registrar resultado' };
 let data;
 let session;
-let view = 'resumen';
+let view = 'mensajes';
 let presets;
 let preview;
 let report;
@@ -31,8 +34,9 @@ let dialogAction;
 const listStates = new Map();
 
 function listState() {
-  if (!listStates.has(view)) listStates.set(view,{ filters:{},columns:new Map(),sort:null,direction:'ascending' });
-  return listStates.get(view);
+  const key = view === 'mensajes' ? `mensajes/${selectedView(inboxViews)}` : view === 'agenda' ? `agenda/${selectedView(visitViews)}` : view;
+  if (!listStates.has(key)) listStates.set(key,{ filters:{},columns:new Map(),sort:null,direction:'ascending' });
+  return listStates.get(key);
 }
 
 class ApiError extends Error {
@@ -103,6 +107,7 @@ function loginMode() {
   data = null;
   session = null;
   listStates.clear();
+  presets = undefined;
   preview = undefined;
   report = undefined;
   $('#shell').hidden = true;
@@ -163,6 +168,7 @@ const fold = (value) => String(value ?? '').normalize('NFD').replace(/\p{Diacrit
 const dateColumn = (id,label,value,options) => col(id,label,value,{ ...options,render:(row) => e(timeLabel(value(row))) });
 const statusColumn = (id,label,value) => col(id,label,value,{render:(row) => chip(value(row))});
 const field = (id,label,extra = false) => col(id,label,(item) => item[id],{extra});
+const listingStatus = (item) => item.status === 'available' && Date.parse(item.verifiedUntil) <= Date.now() ? 'unverified' : item.status;
 const personForSearch = (id) => { const search = find('searches',id); return search ? person(search.contactId) : shortId(id); };
 const contactCell = (searchId) => {
   const id = contactForSearch(searchId);
@@ -194,7 +200,12 @@ const stages = [
 const boardThreads = (snapshot = data) => [...snapshot.social, ...snapshot.intake,
   ...(session?.demo ? snapshot.simulationThreads ?? [] : [])];
 const getThread = (id) => boardThreads().find((thread) => thread.id === id);
-const simulationTarget = () => new URLSearchParams(location.hash.split('?')[1]).get('sim');
+const routeParams = () => new URLSearchParams(location.hash.split('?')[1]);
+const simulationTarget = () => routeParams().get('sim');
+const selectedView = (choices) => {
+  const selected = routeParams().get('vista');
+  return Object.hasOwn(choices, selected) ? selected : 'todas';
+};
 const stageOf = (thread) => thread.stage;
 const stageLabel = (thread) => stages.find(([key]) => key === stageOf(thread))?.[1] ?? title(thread.status);
 const canManageThread = (item) => item.status !== 'assigned' || item.owner === session.operator || session.role === 'admin';
@@ -202,6 +213,20 @@ const allowedStages = (thread) => canManageThread(thread) ? thread.allowedStages
 const threadName = (thread) => thread.contactId ? person(thread.contactId) : 'Identidad pendiente';
 const stageOrigin = { manychat:'Traspaso de Manychat', kapso:'Traspaso de Kapso' };
 const simulationChannel = { app: 'In App', whatsapp: 'WhatsApp de prueba', social: 'RRSS' };
+const threadChannel = (thread) => thread.simulation ? `demo_${thread.mode}` : thread.channel;
+const reviewReason = (thread) => {
+  if (thread.channel !== 'whatsapp' || thread.simulation || stageOf(thread) === 'resolved') return '';
+  if (!thread.contactId) return 'Identidad pendiente';
+  if (!thread.searchId) return 'Búsqueda por registrar';
+  return '';
+};
+
+function inboxSubset(threads, scope) {
+  if (scope === 'revision') return threads.filter(reviewReason);
+  if (scope === 'mias') return threads.filter((thread) => thread.owner === session.operator && stageOf(thread) !== 'resolved');
+  if (scope === 'sin_asignar') return threads.filter((thread) => !thread.owner && stageOf(thread) !== 'resolved');
+  return threads;
+}
 
 function filtered(rows, summary, { status = (item) => item.state ?? item.status, channel = (item) => item.channel, owner = (item) => item.owner } = {}) {
   const filters = listState().filters;
@@ -219,15 +244,17 @@ function grid(label,columns,source,summary,action,empty,accessors) {
 
 function socialCard(item) {
   const name = threadName(item);
+  const needsReview = reviewReason(item);
   const known = find('contacts',item.contactId)?.name;
   const initials = known ? name.split(/\s+/).slice(0,2).map((word) => word[0]).join('') : name.startsWith('Contacto') ? 'C' : name[0];
   const search = item.searchId && find('searches',item.searchId);
   const location = search && zoneLabel(search);
-  let quickAction = '';
-  if (allowedStages(item).length) {
+  let quickAction = item.caseId ? button('case-detail','Ver caso',item.caseId) : '';
+  if (needsReview && item.contactId) {
+    quickAction = button('open-intake','Registrar búsqueda',item.id);
+  } else if (allowedStages(item).length) {
     if (stageOf(item) === 'pending') quickAction = button('confirm-social','Confirmar turno',item.id);
-    else if (item.status === 'assigned') quickAction = button('case-detail','Ver caso',item.caseId);
-    else if (item.status !== 'resolved') quickAction = button('board-assign','Asignar',item.id);
+    else if (!['assigned','resolved'].includes(item.status)) quickAction = button('board-assign','Asignar',item.id);
   }
   return `<article class="conversation-card${item.simulation && item.id === simulationTarget() ? ' conversation-highlight' : ''}" data-thread="${e(item.id)}">
     <div class="conversation-top">
@@ -238,19 +265,38 @@ function socialCard(item) {
     <dl class="conversation-meta">
       <div><dt>Asesor</dt><dd>${e(item.owner ?? 'Sin asignar')}</dd></div>
       <div><dt>Última entrada</dt><dd>${e(timeLabel(item.latestAt))}</dd></div>
+      ${needsReview && selectedView(inboxViews) === 'revision' ? `<div><dt>Por revisar</dt><dd>${e(needsReview)}</dd></div>` : ''}
       ${stageOrigin[item.stageSource] ? `<div><dt>Etapa actual</dt><dd>${stageOrigin[item.stageSource]}</dd></div>` : ''}
     </dl>
     <footer><span>${e(item.count)} ${item.count === 1 ? 'mensaje' : 'mensajes'}${item.sourceRef ? ' · Meta Ads' : ''}</span>${quickAction}</footer>
   </article>`;
 }
 
+function standaloneCases(linked, scope) {
+  if (scope === 'todas') return '';
+  const cases = data.cases.filter((item) => !linked.has(item.id) && item.state !== 'resolved'
+    && (scope !== 'mias' || item.owner === session.operator) && (scope !== 'sin_asignar' || !item.owner));
+  const rows = filtered(cases,(item) => `${rowSearchName(item.searchId)} ${item.owner ?? ''} ${item.id}`,{
+    channel:(item) => find('searches',item.searchId)?.channel
+  });
+  if (!rows.length && scope !== 'revision') return '';
+  return `<section class="stack">${table('Casos sin conversación vinculada',['Búsqueda','Estado','Responsable',''],rows.map((item) => [
+    link('search-detail',rowSearchName(item.searchId),item.searchId),chip(item.state),e(item.owner ?? 'Sin asignar'),
+    button('case-detail','Abrir caso',item.id)
+  ]),'No hay casos por revisar.')}
+  ${scope === 'revision' ? '<div class="actions"><a class="button secondary" href="#entradas">Ver entradas de WhatsApp</a><a class="button secondary" href="#casos">Ver todos los casos</a></div>' : ''}</section>`;
+}
+
 const lists = {
   mensajes() {
     const threads = boardThreads();
-    const rows = filtered(threads,(item) => `${threadName(item)} ${item.owner ?? ''} ${item.sourceRef ?? ''} ${item.threadRef ?? ''} ${zoneLabel(item.searchId && find('searches',item.searchId)) ?? ''}`,{status:stageOf})
+    const scope = selectedView(inboxViews);
+    const rows = filtered(inboxSubset(threads,scope),(item) => `${threadName(item)} ${item.owner ?? ''} ${item.sourceRef ?? ''} ${item.threadRef ?? ''} ${zoneLabel(item.searchId && find('searches',item.searchId)) ?? ''}`,{status:stageOf,channel:threadChannel})
       .sort((a,b) => b.latestAt.localeCompare(a.latestAt));
-    if (!threads.length) return '<section class="card"><h2>Sin conversaciones todavía</h2><p class="muted">Los mensajes aparecerán aquí al recibirlos.</p></section>';
-    return `<p class="board-help">Arrastra desde el asa o úsala para elegir una etapa.</p>
+    const linkedCases = new Set(threads.map(({caseId}) => caseId));
+    const board = `
+    ${!threads.length ? '<p class="notice">Las conversaciones aparecerán aquí al recibirlas.</p>' : ''}
+    ${rows.some((item) => allowedStages(item).length) ? '<p class="board-help">Arrastra desde el asa o úsala para elegir una etapa.</p>' : ''}
     <section class="board" aria-label="Tablero de conversaciones" role="region" tabindex="0">${stages.map(([key,label,tone]) => {
       const cards = rows.filter((item) => stageOf(item) === key);
       return `<section class="board-column lane-${tone}" aria-label="${label}" data-stage="${key}">
@@ -258,6 +304,7 @@ const lists = {
         <div class="board-cards">${cards.map(socialCard).join('') || '<p class="lane-empty">Sin conversaciones</p>'}</div>
       </section>`;
     }).join('')}</section>`;
+    return `<div class="stack">${board}${standaloneCases(linkedCases,scope)}</div>`;
   },
   entradas() {
     return grid('Conversaciones de WhatsApp',[
@@ -311,26 +358,28 @@ const lists = {
     (item) => button('search-detail','Abrir',item.id),'No hay búsquedas con estos filtros.',{owner:(item) => find('cases',item.caseId)?.owner});
   },
   inventario() {
-    const status = (item) => item.status === 'available' && new Date(item.verifiedUntil) <= new Date() ? 'unverified' : item.status;
     return grid('Fichas registradas',[
       field('propertyId','Inmueble'),col('zone','Zona',(item) => humanZone(item.zone)),
       col('operation','Operación',(item) => title(item.operation)),field('propertyType','Tipo'),
       col('price','Precio',(item) => Number(item.price),{render:(item) => e(`${item.currency} ${number.format(item.price)}`)}),
-      col('period','Período',(item) => title(item.period)),statusColumn('status','Disponibilidad',status),
+      col('period','Período',(item) => title(item.period)),statusColumn('status','Disponibilidad',listingStatus),
       dateColumn('verifiedUntil','Vigencia hasta',(item) => item.verifiedUntil),
       col('requirements','Requisitos',(item) => item.requirements?.join(', '),{extra:true}),
       col('reference','Referencia de ficha',(item) => shortId(item.id),{extra:true})
     ],data.listings,(item) => `${item.propertyId} ${humanZone(item.zone) ?? ''} ${item.propertyType}`,
-    (item) => button('listing-form','Editar',item.id),'No hay fichas con estos filtros.',{status});
+    (item) => button('listing-form','Editar',item.id),'No hay fichas con estos filtros.',{status:listingStatus});
   },
   agenda() {
     const advisors = session.role === 'admin' ? data.advisors : [session.operator];
-    const visits = data.visits.toSorted((a,b) => (a.scheduledFor ?? '').localeCompare(b.scheduledFor ?? ''));
+    const scope = selectedView(visitViews);
+    const now = Date.now();
+    const visits = data.visits.filter((item) => {
+      if (scope === 'solicitudes') return item.status === 'requested';
+      if (scope === 'proximas') return item.status === 'scheduled' && Date.parse(item.scheduledFor) > now;
+      if (scope === 'resultado') return item.status === 'scheduled' && Date.parse(item.scheduledFor) <= now;
+      return true;
+    }).sort((a,b) => (a.scheduledFor ?? '').localeCompare(b.scheduledFor ?? ''));
     return `<div class="stack">
-      <section class="card agenda-settings"><div><h2>Disponibilidad y calendarios</h2>
-        <p class="muted">${data.calendarOwners.length ? 'Google Calendar: '+e(data.calendarOwners.join(', ')) : 'Disponibilidad local e invitación .ics'}</p></div>
-        <div class="actions">${advisors.map((owner) => button('availability-form',owner,owner)).join('')}</div>
-      </section>
       ${grid('Visitas',[
         col('contact','Cliente',(item) => personForSearch(item.searchId),{render:(item) => contactCell(item.searchId)}),
         field('propertyId','Inmueble'),col('zone','Zona',(item) => zoneLabel(find('searches',item.searchId))),
@@ -344,7 +393,11 @@ const lists = {
         dateColumn('completedAt','Hora efectiva',(item) => item.completedAt,{extra:true}),
         field('evidence','Evidencia',true),col('reference','Referencia',(item) => shortId(item.id),{extra:true})
       ],visits,(item) => `${rowSearchName(item.searchId)} ${zoneLabel(find('searches',item.searchId)) ?? ''} ${item.propertyId} ${item.owner ?? ''} ${item.id}`,
-      (item) => button('visit-detail','Abrir',item.id),'No hay visitas con estos filtros.',{channel:(item) => find('searches',item.searchId)?.channel})}</div>`;
+      (item) => button('visit-detail','Abrir',item.id),'No hay visitas con estos filtros.',{channel:(item) => find('searches',item.searchId)?.channel})}
+      <details class="card agenda-settings"><summary>Disponibilidad y calendarios</summary>
+        <p class="muted">${data.calendarOwners.length ? 'Google Calendar: '+e(data.calendarOwners.join(', ')) : 'Disponibilidad local e invitación .ics'}</p>
+        <div class="actions">${advisors.map((owner) => button('availability-form',owner,owner)).join('')}</div>
+      </details></div>`;
   }
 };
 
@@ -366,11 +419,12 @@ function filters() {
   const owners = [...new Set([
     ...data.advisors, ...(view === 'agenda' ? data.visits : data.cases).map(({owner}) => owner).filter(Boolean)
   ])].sort((a,b) => a.localeCompare(b,'es'));
+  const inboxChannels = ['instagram','messenger','whatsapp','manual',...(session.demo ? Object.entries(simulationChannel).map(([mode,label]) => [`demo_${mode}`,label]) : [])];
   return `<div class="filters list-filters">
     <label>Buscar<input id="filter-text" data-filter="text" type="search" maxlength="120" placeholder="Nombre, referencia o zona" value="${e(selected.text)}"></label>
     ${statuses[view].length ? listSelect('status', view === 'mensajes' ? 'Etapa' : 'Estado',statuses[view],selected.status) : ''}
-    ${hasChannel ? listSelect('channel','Canal',view === 'mensajes' ? ['instagram','messenger','whatsapp'] : ['instagram','messenger','whatsapp','manual'],selected.channel) : ''}
-    ${canOwn ? listSelect('owner',view === 'mensajes' ? 'Asesor' : 'Responsable',[['none','Sin asignar'],...owners.map((name) => [name,name])],selected.owner) : ''}
+    ${hasChannel ? listSelect('channel','Canal',view === 'mensajes' ? inboxChannels : ['instagram','messenger','whatsapp','manual'],selected.channel) : ''}
+    ${canOwn && !(view === 'mensajes' && ['mias','sin_asignar'].includes(selectedView(inboxViews))) ? listSelect('owner',view === 'mensajes' ? 'Asesor' : 'Responsable',[['none','Sin asignar'],...owners.map((name) => [name,name])],selected.owner) : ''}
     ${button('reset-filters','Limpiar filtros')}
     </div><div id="results">${lists[view]()}</div>`;
 }
@@ -440,9 +494,9 @@ function automation() {
 }
 
 function presetsView() {
-  return presets ? table('Presets de Instagram',['Respuesta','Uso',''],presets.map((item, index) => [
+  return presets ? table('Respuestas de Instagram',['Respuesta','Uso',''],presets.map((item, index) => [
     `<div class="preset-text">${e(item.text)}</div>`,`<div class="preset-text">${e(item.usage)}</div>`,button('copy-preset','Copiar',index)
-  ]),'No hay presets.') : '<p class="notice" role="status">Cargando presets…</p>';
+  ]),'No hay respuestas guardadas.') : '<p class="notice" role="status">Cargando respuestas…</p>';
 }
 
 const metrics = [
@@ -463,11 +517,55 @@ function reportView() {
       'La fecha de inicio se incluye y la fecha final marca el corte.') : '<p class="notice">Selecciona el período para calcular los resultados.</p>'}`;
 }
 
+function renderNavigation() {
+  const section = navigationSection[view] ?? view;
+  const linkTo = (key) => `<a class="nav-link" href="#${key}" ${key === section ? `aria-current="${key === view ? 'page' : 'location'}"` : ''}>${pages[key][0]}</a>`;
+  if (session.role === 'analyst') {
+    $('#nav').innerHTML = linkTo('reportes');
+    return;
+  }
+  $('#nav').innerHTML = `${mainNavigation.map(linkTo).join('')}
+    <details class="nav-more" ${moreNavigation.includes(view) ? 'open' : ''}>
+      <summary class="nav-link">Más</summary>
+      <div class="nav-more-links">${moreNavigation.map(linkTo).join('')}
+      ${session.demo && !cloudDemo ? '<a class="nav-link" href="/simulacion" target="_blank" rel="noopener">Simulación de chat ↗</a>' : ''}</div>
+    </details>`;
+}
+
+function viewLinks(label, items) {
+  return `<nav class="view-links" aria-label="${label}">${items.map(([href,text,active]) =>
+    `<a href="${e(href)}" ${active ? 'aria-current="page"' : ''}>${text}</a>`).join('')}</nav>`;
+}
+
+function viewSwitcher() {
+  const section = navigationSection[view] ?? view;
+  if (section === 'contactos') return viewLinks('Contactos y búsquedas',[
+    ['#contactos','Directorio',view === 'contactos'],['#busquedas','Búsquedas',view === 'busquedas']
+  ]);
+  if (!['mensajes','agenda'].includes(section)) return '';
+  const inbox = section === 'mensajes';
+  const views = inbox ? inboxViews : visitViews;
+  const active = selectedView(views);
+  const sim = inbox ? simulationTarget() : null;
+  const items = Object.entries(views).map(([key,text]) => {
+    const params = new URLSearchParams();
+    if (key !== 'todas') params.set('vista',key);
+    if (sim) params.set('sim',sim);
+    return [`#${section}${params.size ? '?'+params : ''}`,text,view === section && key === active];
+  });
+  if (inbox && view !== section) items.push([`#${view}`,pages[view][0],true]);
+  return viewLinks(inbox ? 'Vistas de Bandeja' : 'Vistas de Visitas',items);
+}
+
+function renderList() {
+  return viewSwitcher() + filters();
+}
+
 function render() {
   if (!data) return;
   const slug = location.hash.slice(1).split('?')[0];
   const profile = session.role === 'analyst' ? undefined : contactRoute(slug);
-  view = session.role === 'analyst' ? 'reportes' : profile ? 'contactos' : Object.hasOwn(pages,slug) ? slug : 'resumen';
+  view = session.role === 'analyst' ? 'reportes' : profile ? 'contactos' : Object.hasOwn(pages,slug) ? slug : 'mensajes';
   const [name, description] = pages[view];
   $('#page-title').textContent = name;
   $('#page-desc').textContent = description;
@@ -485,13 +583,7 @@ function render() {
     separator.textContent = '›';
     $('#breadcrumb').replaceChildren(directory,separator,document.createTextNode(record ? contactName(record) : 'Ficha'));
   }
-  const navigation = session.role === 'analyst' ? [['Reportes',['reportes']]] : groups;
-  $('#nav').innerHTML = navigation.map(([label, names]) => `<p class="nav-label">${label}</p>${names.map((key) =>
-    `<a class="nav-link" href="#${key}" ${key === view ? 'aria-current="page"' : ''}>${pages[key][0]}</a>`).join('')}`).join('');
-  if (session.demo && session.role !== 'analyst') {
-    $('#nav').insertAdjacentHTML('beforeend', `<a class="nav-link" href="${pilotPage}">Piloto conversacional</a>`
-      + (cloudDemo ? '' : '<a class="nav-link" href="/simulacion" target="_blank" rel="noopener">Simulación de chat ↗</a>'));
-  }
+  renderNavigation();
   $('#back-to-pilot').hidden = !(session.demo && session.role !== 'analyst');
   const linkedSimulation = view === 'mensajes' && simulationTarget();
   $('#back-to-pilot').href = linkedSimulation && /^[a-f0-9-]{36}$/.test(linkedSimulation)
@@ -499,7 +591,7 @@ function render() {
   $('#actions').innerHTML = primaryActions[view] && (view !== 'automatizaciones' || session.role === 'admin') ? button(...primaryActions[view], undefined, 'primary') : '';
   const content = { resumen: overview, automatizaciones: automation, respuestas: presetsView, reportes: reportView };
   $('#view').innerHTML = profile ? contactProfile(data,profile.id,profile.section,{button,chip,table,stageLabel,zoneLabel,budget})
-    : lists[view] ? filters() : content[view]();
+    : lists[view] ? renderList() : viewSwitcher() + content[view]();
 }
 
 function dialog(title, html) {
@@ -550,15 +642,45 @@ function searchDetail(id) {
     ${item.status ? chip(item.status) : ''}<br><small class="muted">${e(timeLabel(item.at))}</small></p>`).join('')}</section>`);
 }
 
+function savedRepliesAction() {
+  return `${button('show-presets','Respuestas guardadas')}
+    <section id="conversation-presets" class="full" aria-label="Respuestas guardadas" hidden></section>`;
+}
+
+function listingButtons(propertyIds) {
+  return data.listings.filter(({propertyId}) => propertyIds.has(propertyId))
+    .map((item) => button('listing-detail',`Ver ficha ${item.propertyId}`,item.id)).join('');
+}
+
+function conversationListings(searchId) {
+  if (!searchId) return '';
+  const search = find('searches',searchId);
+  const ids = new Set([...data.visits,...data.interests].filter((item) => item.searchId === searchId).map(({propertyId}) => propertyId));
+  for (const {listingId} of search?.simulation?.outcomes ?? []) ids.add(listingId);
+  return listingButtons(ids);
+}
+
+function listingDetail(id) {
+  const item = find('listings',id);
+  if (!item) return;
+  dialog(`Ficha ${item.propertyId}`, `${details([
+    ['Zona',humanZone(item.zone)],['Operación',title(item.operation)],['Tipo',item.propertyType],
+    ['Precio',`${item.currency} ${number.format(item.price)} · ${title(item.period)}`],
+    ['Disponibilidad',title(listingStatus(item))],['Vigencia hasta',timeLabel(item.verifiedUntil)]
+  ])}<div class="actions">${button('listing-form','Editar ficha',id)}</div>`);
+}
+
 async function socialDetail(id, before) {
   const thread = getThread(id);
   if (!thread) return;
+  const inventory = conversationListings(thread.searchId);
   if (thread.simulation) {
     dialog('Chat de prueba · ' + threadName(thread), `
       ${details([['Etapa',stageLabel(thread)],['Responsable',thread.owner],['Última interacción',timeLabel(thread.latestAt)]])}
       <div class="actions">${contactLink(thread.contactId,'Ver ficha del cliente','button secondary')}
       ${thread.searchId ? button('search-detail','Ver búsqueda',thread.searchId) : ''}
-      ${thread.caseId ? button('case-detail','Ver caso',thread.caseId) : ''}</div>
+      ${thread.caseId ? button('case-detail','Ver caso',thread.caseId) : ''}${inventory}</div>
+      <div class="dialog-tools">${savedRepliesAction()}</div>
       <section class="stack"><h3>Mensajes recientes de prueba</h3>
       ${thread.messages.map((message) => `<article class="social-message ${message.direction === 'outbound' ? 'echo' : ''}">
         <small>${message.direction === 'outbound' ? 'Asistente de Suelo' : 'Contacto'} · ${e(timeLabel(message.at))}</small><p>${e(message.text)}</p>
@@ -581,9 +703,11 @@ async function socialDetail(id, before) {
       ${!whatsapp && thread.status === 'assigned' && canMove.length ? button('social-form','Reasignar asesor',id): ''}
       ${canMove.length ? button('choose-stage','Mover de etapa',id) : ''}
       ${thread.searchId ? button('search-detail','Ver búsqueda',thread.searchId) : ''}
+      ${whatsapp && thread.contactId && !thread.searchId && reviewReason(thread) ? button('open-intake','Registrar búsqueda',id) : ''}
       ${thread.caseId ? button('case-detail','Ver caso',thread.caseId) : ''}
-      ${button('social-detail','Actualizar',id)}
+      ${inventory}${button('social-detail','Actualizar',id)}
     </div>
+    <div class="dialog-tools">${savedRepliesAction()}</div>
     ${whatsapp ? '<p class="note">El historial de mensajes de WhatsApp se consulta en Kapso.</p>' : `<section class="stack"><h3>Mensajes recibidos por webhook</h3>
       ${messages.length ? messages.map((message) => `<article class="social-message ${message.direction === 'outbound' ? 'echo' : ''}">
         <small>${message.direction === 'outbound' ? 'Eco del canal' : 'Contacto'} · ${e(timeLabel(message.occurredAt))}</small>
@@ -598,13 +722,14 @@ async function socialDetail(id, before) {
 function caseDetail(id) {
   const item = find('cases',id);
   if (!item) return;
-  const thread = boardThreads().find((entry) => !entry.simulation && entry.caseId === id);
-  const contactId = contactForSearch(item.searchId) ?? thread?.contactId;
+  const conversation = boardThreads().find((entry) => entry.caseId === id);
+  const thread = conversation?.simulation ? undefined : conversation;
+  const contactId = contactForSearch(item.searchId) ?? conversation?.contactId;
   const canManage = !thread || canManageThread(thread);
   dialog('Caso de atención', `${details([['Búsqueda',rowSearchName(item.searchId)],['Estado',title(item.state)],['Responsable',item.owner],
     ['Traspaso',timeLabel(item.handoffAt)],['Primera respuesta útil',timeLabel(item.firstUsefulReplyAt)]])}
     <div class="actions">${contactId ? contactLink(contactId,'Ver ficha del cliente','button secondary') : ''}${button('search-detail','Ver búsqueda',item.searchId)}
-    ${thread ? button('social-detail','Ver conversación',thread.id) : ''}
+    ${conversation ? button('social-detail','Ver conversación',conversation.id) : ''}
     ${item.state === 'queued' ? button(thread ? 'board-assign' : 'assign-form','Asignar caso',thread?.id ?? id,'primary') : ''}
     ${thread && allowedStages(thread).includes('assigned') ? button('confirm-social','Confirmar turno',thread.id) : ''}
     ${item.state === 'assigned' && canManage && !item.firstUsefulReplyAt && (!thread || item.providerPause === 'confirmed') ? button('reply-form','Registrar respuesta útil',id) : ''}
@@ -633,7 +758,7 @@ function visitDetail(id) {
   const contactId = contactForSearch(item.searchId);
   dialog('Detalle de visita', `${details([['Inmueble',item.propertyId],['Estado',title(item.status)],['Hora · Caracas',timeLabel(item.scheduledFor)],
    ['Responsable',item.owner],['Referencia de resultado',item.evidence],['Hora efectiva',timeLabel(item.completedAt)],['Calendario',calendarLabel(item)],['Enlace',shared ? 'Vigente hasta '+timeLabel(shared.expiresAt) : '—']])}<div class="actions">
-   ${contactId ? contactLink(contactId,'Ver ficha del cliente','button secondary') : ''}${button('search-detail','Ver búsqueda',item.searchId)}
+   ${contactId ? contactLink(contactId,'Ver ficha del cliente','button secondary') : ''}${button('search-detail','Ver búsqueda',item.searchId)}${listingButtons(new Set([item.propertyId]))}
    ${data.bookingEnabled && ['requested','scheduled'].includes(item.status) ? button('booking-link',shared ? 'Renovar enlace de reserva' : 'Crear enlace de reserva',id) : ''}
    ${shared ? button('revoke-link','Revocar enlace',id) : ''}
    ${['requested','scheduled'].includes(item.status) ? button('schedule-form',item.status === 'scheduled' ? 'Reagendar visita' : 'Agendar visita',id,'primary') + button('cancel-visit','Cancelar visita',id) : ''}
@@ -822,7 +947,7 @@ async function refreshBoard(force = false) {
   const snapshot = await api('/api/snapshot');
   if (view !== 'mensajes' || previous !== data || boardDrag || boardSaving || $('#dialog').open) return;
   data = snapshot;
-  if (force || JSON.stringify(boardThreads(previous)) !== JSON.stringify(boardThreads(snapshot))) {
+  if (force || JSON.stringify([...boardThreads(previous),...previous.cases]) !== JSON.stringify([...boardThreads(snapshot),...snapshot.cases])) {
     const focused = $('#view').contains(document.activeElement) && document.activeElement.dataset;
     const focusId = document.activeElement.id;
     const selector = focused?.id ? `[data-action="${CSS.escape(focused.action)}"][data-id="${CSS.escape(focused.id)}"]` : undefined;
@@ -845,7 +970,7 @@ if ('BroadcastChannel' in window) {
 const actions = {
   'reset-filters': () => {
     listState().filters = {};
-    $('#view').innerHTML = filters();
+    $('#view').innerHTML = renderList();
     $('#filter-text').focus();
   },
   'sort-grid': (id) => {
@@ -894,7 +1019,7 @@ const actions = {
   'move-stage': (ref) => moveStage(...ref.split(':')),
   'board-assign': (id) => moveStage(id,'pending',undefined,() => socialDetail(id)),
   'confirm-social': (id) => moveStage(id,'assigned',undefined,() => socialDetail(id)),
-  'search-detail': searchDetail, 'case-detail': caseDetail, 'visit-detail': visitDetail,
+  'search-detail': searchDetail, 'case-detail': caseDetail, 'visit-detail': visitDetail, 'listing-detail': listingDetail,
   'open-intake': (id) => {
     const searchId = crypto.randomUUID();
     confirmAction('Registrar búsqueda','Asocia esta conversación a una búsqueda y colócala en la bandeja.',
@@ -943,10 +1068,37 @@ const actions = {
     notify(`${result.evaluated} decisiones evaluadas · ${result.changed} cambios registrados.`);
   },
   'clear-preview': () => { preview = undefined; render(); },
+  'show-presets': async () => {
+    const panel = $('#conversation-presets');
+    if (!panel) return;
+    panel.hidden = false;
+    panel.innerHTML = presetsView();
+    if (!presets) {
+      try { presets = await api('/api/presets'); }
+      catch (error) {
+        if (error.status === 401) throw error;
+        panel.textContent = message(error);
+        return;
+      }
+      panel.innerHTML = presetsView();
+    }
+    panel.insertAdjacentHTML('afterbegin','<p class="feedback" data-preset-feedback role="status" hidden></p>');
+  },
   'copy-preset': async (id) => {
     const preset = presets[Number(id)];
-    try { await navigator.clipboard.writeText(preset.text); notify('Respuesta copiada.'); }
-    catch { dialog('Copiar respuesta',control('preset','Texto',preset.text,{type:'textarea',max:1000,full:true})); }
+    const feedback = $('[data-preset-feedback]');
+    try {
+      await navigator.clipboard.writeText(preset.text);
+      if (feedback) {
+        feedback.hidden = false;
+        feedback.textContent = 'Respuesta copiada.';
+      } else notify('Respuesta copiada.');
+    } catch {
+      if (!feedback) return dialog('Copiar respuesta',control('preset','Texto',preset.text,{type:'textarea',max:1000,full:true}));
+      feedback.hidden = false;
+      feedback.innerHTML = control('preset','Copia el texto seleccionado',preset.text,{type:'textarea',max:1000,full:true});
+      feedback.querySelector('textarea').select();
+    }
   },
   'download-report': () => {
     const csv = ['Indicador,Total', ...metrics.map(([key,label]) => `${label},${report[key]}`)].join('\r\n');
