@@ -1,7 +1,7 @@
-import { converse, resumeAfterHandoff } from '../crm-pilot/conversacion-suelo.mjs';
+import { crmPage, crmRequest } from '../crm-pilot/pilot-api.mjs';
 import { inspectListingMessage } from '../crm-pilot/entrada-conversacion.mjs';
 import { currentPermission } from '../crm-pilot/perfil-growth.mjs';
-import { listingById, listingPrice, searchForChannel, socialReply } from './canales.mjs';
+import { listingPrice } from '../crm-pilot/canales-piloto.mjs';
 
 const get = (id) => document.getElementById(id);
 const transcript = get('transcript');
@@ -55,82 +55,34 @@ const optionLabels = {
   opcion_descartada: 'Descartada', visita_solicitada: 'Visita solicitada'
 };
 const sessions = new Map();
-const archived = [];
 const clock = new Intl.DateTimeFormat('es-VE', { hour: 'numeric', minute: '2-digit' });
+const storageKey = 'suelo-piloto-sesiones';
+let saved = {};
+try { saved = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}') ?? {}; }
+catch { /* El piloto puede abrirse sin almacenamiento del navegador. */ }
 let channel = 'app';
+let busy = false;
 const session = () => sessions.get(channel);
-const board = get('crm-board');
-const stages = [['new', 'Nuevas'], ['conversation', 'En conversación'], ['queued', 'En cola'], ['resolved', 'Resueltas']];
 
-function crmEntry(mode, current) {
-  const received = current.messages.filter(([, author, topic]) => author === 'Tú' || topic === 'handoff');
-  if (!received.length) return null;
-  const { state, simulatedCase } = current;
-  const request = activeRequest(state) ?? state.requests?.at(-1);
-  const summary = request?.values;
-  const label = summary?.fichaReferencia ?? state.reference ?? [summary?.tipo, summary?.zona].filter(Boolean).join(' en ');
-  const stage = simulatedCase ? 'queued' : current.resolved ? 'resolved' : state.step && state.step !== 'menu' || state.availability
-    ? 'conversation' : 'new';
-  return { mode, stage, received: received.length, label: label || 'Consulta de prueba',
-    queue: simulatedCase?.queue, latest: current.messages.at(-1)?.[3], messages: current.messages };
+function saveNavigation() {
+  const ids = Object.fromEntries(Object.keys(channels).flatMap((mode) => {
+    const current = sessions.get(mode);
+    const id = current ? (current.revision ? current.id : undefined) : saved.ids?.[mode];
+    return id ? [[mode, id]] : [];
+  }));
+  saved = { channel, ids };
+  try { sessionStorage.setItem(storageKey, JSON.stringify(saved)); }
+  catch { /* Los mensajes ya están guardados en el CRM. */ }
 }
 
-function viewCrmThread(entry) {
-  get('crm-thread-title').textContent = channels[entry.mode].label + ' · ' + entry.label;
-  get('crm-resume').hidden = Boolean(entry.archived);
-  get('crm-resume').onclick = () => {
-    board.close();
-    activate(entry.mode);
-    get('tab-' + entry.mode).focus();
-  };
-  const list = get('crm-messages');
-  list.replaceChildren();
-  for (const [text, author, , time] of entry.messages) {
-    const item = document.createElement('li');
-    const meta = document.createElement('strong');
-    meta.textContent = author + (time ? ' · ' + clock.format(time) : '');
-    const body = document.createElement('p');
-    body.textContent = text;
-    item.append(meta, body);
-    list.append(item);
+async function api(path, payload) {
+  const response = await crmRequest(path, payload);
+  if (response.status === 401) {
+    location.replace(crmPage + '?next=pilot');
+    throw new Error('session_expired');
   }
-  get('crm-thread').hidden = false;
-  get('crm-thread').scrollIntoView({ block: 'nearest' });
-}
-
-function openCrm() {
-  const entries = [...sessions].map(([mode, current]) => crmEntry(mode, current)).filter(Boolean).concat(archived)
-    .sort((a, b) => b.latest - a.latest);
-  get('crm-empty').hidden = Boolean(entries.length);
-  get('crm-thread').hidden = true;
-  const columns = get('crm-columns');
-  columns.replaceChildren();
-  for (const [stage, label] of stages) {
-    const lane = document.createElement('section');
-    lane.className = 'crm-lane';
-    const cards = entries.filter((entry) => entry.stage === stage);
-    const title = document.createElement('h3');
-    title.textContent = label + ' · ' + cards.length;
-    lane.append(title);
-    for (const entry of cards) {
-      const card = document.createElement('article');
-      const details = document.createElement('small');
-      details.textContent = channels[entry.mode].label + ' · ' + clock.format(entry.latest);
-      const name = document.createElement('h4');
-      name.textContent = entry.label;
-      const summary = document.createElement('p');
-      summary.textContent = entry.queue ?? (entry.received + (entry.received === 1 ? ' interacción' : ' interacciones'));
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = 'Ver conversación';
-      button.setAttribute('aria-label', 'Ver conversación: ' + channels[entry.mode].label + ' · ' + entry.label);
-      button.addEventListener('click', () => viewCrmThread(entry));
-      card.append(details, name, summary, button);
-      lane.append(card);
-    }
-    columns.append(lane);
-  }
-  board.showModal();
+  if (!response.ok) throw Object.assign(new Error('server_error'), { status: response.status });
+  return response.json();
 }
 
 function mountTranscript() {
@@ -207,8 +159,7 @@ function renderProperties() {
   const container = get('properties');
   const { state, preview } = session();
   const request = activeRequest(state);
-  const ids = request?.resultListingIds ?? (preview ? [preview] : []);
-  const listings = ids.map(listingById).filter(Boolean);
+  const listings = session().properties?.length ? session().properties : preview ? [preview] : [];
   container.hidden = !listings.length || channel === 'social';
   container.replaceChildren();
   if (container.hidden) return;
@@ -272,50 +223,99 @@ function renderState() {
   get('status').textContent = paused ? 'En atención del equipo' : channels[channel].subtitle ?? 'Entorno de prueba';
   get('team').hidden = !paused;
   get('team-context').textContent = paused ? 'Cola de ' + simulatedCase.queue + '. Cierra el caso para retomar el chat.' : '';
-  input.disabled = paused;
-  get('send').disabled = paused;
+  input.disabled = paused || busy || Boolean(session().pending);
+  get('send').disabled = input.disabled;
+  get('close-case').disabled = busy || Boolean(session().pending);
+  get('reset').disabled = busy;
+  get('open-crm').disabled = busy;
+  get('retry-crm').hidden = busy || !session().pending;
+  for (const tab of tabs) tab.disabled = busy;
+  for (const choice of choices.querySelectorAll('button')) choice.disabled = busy || Boolean(session().pending);
   const exampleButtons = get('examples').querySelectorAll('button');
-  for (const example of exampleButtons) example.disabled = channel === 'social' ? false : state.step !== 'menu';
+  for (const example of exampleButtons) example.disabled = input.disabled || (channel !== 'social' && state.step !== 'menu');
   renderProperties();
   renderSummary();
 }
 
-function turn(event, display) {
+async function turn(event, display) {
+  if (busy) return false;
   const current = session();
-  const result = channel === 'social' ? socialReply(current.state, event)
-    : converse(current.state, { ...event, channel, evidence: 'web-piloto:' + channel + ':' + ++current.eventNumber }, {
-      offerApp: channel === 'whatsapp',
-      searchListings: (request) => searchForChannel(channel, request)
-    });
-  current.state = result.state;
-  current.reply = result.message;
-  if (result.handoff) current.simulatedCase = result.handoff;
-  if (display) {
-    current.resolved = false;
-    const inspected = event.text && inspectListingMessage(event.text);
-    remember(inspected && !inspected.clean ? 'Mensaje omitido de la vista de prueba.' : display, 'Tú');
-    if (channel !== 'social') current.preview = undefined;
-  }
-  if (result.message) remember(result.message.text, 'Asistente de Suelo');
-  renderReply(result.message);
+  current.pending ??= { payload: { id: current.id, revision: current.revision, mode: channel,
+    turnId: crypto.randomUUID(), ...event }, display };
+  const turn = current.pending;
+  busy = true;
+  get('crm-feedback').hidden = true;
   renderState();
-  if (display) (result.handoff ? get('close-case') : input).focus({ preventScroll: true });
+  try {
+    const result = await api('/api/simulation/turn', turn.payload);
+    current.pending = undefined;
+    current.revision = result.revision;
+    saveNavigation();
+    current.state = result.state;
+    current.reply = result.message;
+    current.simulatedCase = result.case;
+    current.properties = result.properties;
+    if (turn.display) {
+      const inspected = turn.payload.text && inspectListingMessage(turn.payload.text);
+      remember(inspected && !inspected.clean ? 'Mensaje omitido de la vista de prueba.' : turn.display, 'Tú');
+      if (turn.payload.text) input.value = '';
+      current.preview = undefined;
+    }
+    if (result.transfer?.reference) {
+      remember('Referencia desde RRSS · ' + result.transfer.reference, 'Suelo', 'handoff');
+      current.preview = result.transfer.listing;
+      if (channel === 'whatsapp' && current.state.step === 'menu') {
+        input.value = '¿Sigue disponible la ficha ' + result.transfer.reference + '?';
+      }
+    } else if (result.transfer?.search && current.state.step === 'menu') input.value = result.transfer.search;
+    if (result.message && (!turn.payload.from || turn.payload.revision === 0)) remember(result.message.text, 'Asistente de Suelo');
+    renderReply(result.message);
+    crmUpdates?.postMessage('turn');
+    return true;
+  } catch (error) {
+    if (error.status && error.status < 500 && error.status !== 429) current.pending = undefined;
+    get('crm-feedback').textContent = current.pending
+      ? 'El CRM aún no confirmó el turno. Puedes reintentarlo.'
+      : 'No se pudo guardar este turno. Puedes reiniciar la prueba.';
+    get('crm-feedback').hidden = false;
+    return false;
+  } finally {
+    busy = false;
+    renderState();
+    if (turn.display && !current.pending) (current.simulatedCase ? get('close-case') : input).focus({ preventScroll: true });
+  }
 }
 
-function reset() {
-  const previous = session();
-  const entry = previous && crmEntry(channel, previous);
-  if (entry) {
-    archived.unshift({ ...entry, archived: true });
-    if (archived.length > 12) archived.pop();
-  }
-  sessions.set(channel, { messages: [], eventNumber: 0, draft: '', startedAt: new Date() });
+function reset(event = {}) {
+  if (busy) return;
+  sessions.set(channel, { id: crypto.randomUUID(), revision: 0, messages: [], draft: '', state: {}, startedAt: new Date() });
+  saveNavigation();
   input.value = '';
   mountTranscript();
-  turn({ text: '/start' });
+  renderReply(null);
+  return turn(event);
 }
 
-function activate(next) {
+async function resume(mode, id = saved.ids?.[mode]) {
+  if (!id) return;
+  const result = await api('/api/simulation/conversation?id=' + encodeURIComponent(id));
+  if (!Object.hasOwn(channels, result.mode) || (mode && result.mode !== mode)) return;
+  const messages = result.messages.map(({ direction, at, text }) => {
+    if (direction === 'inbound' && text.startsWith('Consulta desde RRSS')) {
+      return [text.replace('Consulta desde RRSS', 'Referencia desde RRSS'), 'Suelo', 'handoff', new Date(at)];
+    }
+    return [text, direction === 'inbound' ? 'Tú' : 'Asistente de Suelo', undefined, new Date(at)];
+  });
+  const draft = result.mode === 'whatsapp' && result.transfer?.reference
+    ? '¿Sigue disponible la ficha ' + result.transfer.reference + '?' : result.transfer?.search ?? '';
+  sessions.set(result.mode, { id, revision: result.revision, messages, state: result.state, reply: result.message,
+    simulatedCase: result.case, properties: result.properties, preview: result.transfer?.listing, draft,
+    startedAt: messages[0]?.[3] ?? new Date() });
+  return result.mode;
+}
+
+async function activate(next, event) {
+  if (busy) return;
   if (session()) session().draft = input.value;
   channel = next;
   const config = channels[next];
@@ -340,26 +340,40 @@ function activate(next) {
     button.addEventListener('click', () => { input.value = text; input.focus(); });
     examples.append(button);
   }
-  if (!session()) return reset();
+  if (!session() && saved.ids?.[next]) {
+    busy = true;
+    for (const tab of tabs) tab.disabled = true;
+    get('open-crm').disabled = true;
+    get('reset').disabled = true;
+    get('status').textContent = 'Recuperando conversación…';
+    choices.replaceChildren();
+    try { await resume(next); }
+    catch (error) {
+      if (error.status !== 404) {
+        get('crm-feedback').textContent = 'El CRM aún no confirmó la recuperación. Vuelve a seleccionar el canal para reintentar.';
+        get('crm-feedback').hidden = false;
+        input.disabled = true;
+        get('send').disabled = true;
+        for (const tab of tabs) tab.disabled = false;
+        return;
+      }
+    } finally { busy = false; }
+  }
+  if (!session()) return reset(event);
+  get('crm-feedback').hidden = true;
+  saveNavigation();
   input.value = session().draft;
   mountTranscript();
   for (const message of session().messages) addBubble(...message);
   renderReply(session().reply);
   renderState();
+  if (event) await turn(event);
 }
 
-function switchFromSocial(action) {
-  const { reference, search, availability } = session().state;
+async function switchFromSocial(action) {
+  if (busy || session().pending) return;
   const target = action === 'demo:app' ? 'app' : 'whatsapp';
-  activate(target);
-  if (reference) {
-    remember('Referencia desde RRSS · ' + reference, 'Suelo', 'handoff');
-    if (availability === 'Disponible en la demo' && session().state.step === 'menu') {
-      session().preview = reference.toLowerCase();
-      renderProperties();
-    }
-    if (target === 'whatsapp' && session().state.step === 'menu') input.value = '¿Sigue disponible la ficha ' + reference + '?';
-  } else if (search && session().state.step === 'menu') input.value = search;
+  await activate(target, { from: session().id });
   if (input.disabled) get('tab-' + target).focus();
   else input.focus();
 }
@@ -368,8 +382,7 @@ form.addEventListener('submit', (event) => {
   event.preventDefault();
   const text = input.value.trim();
   if (!text) return;
-  input.value = '';
-  turn({ text }, text);
+  if (!session().pending) void turn({ text }, text);
 });
 for (const tab of tabs) {
   tab.addEventListener('click', () => activate(tab.dataset.channel));
@@ -385,23 +398,27 @@ for (const tab of tabs) {
     tabs[target].focus();
   });
 }
-get('close-case').addEventListener('click', () => {
+get('close-case').addEventListener('click', () => { void turn({ close: true }); });
+get('retry-crm').addEventListener('click', () => { if (session().pending) void turn({}); });
+get('reset').addEventListener('click', () => { void reset(); });
+get('open-crm').addEventListener('click', () => {
   const current = session();
-  if (!current.simulatedCase) return;
-  current.state = resumeAfterHandoff(current.state, current.simulatedCase.id);
-  current.simulatedCase = undefined;
-  current.resolved = true;
-  turn({ text: '/start' });
-  input.focus({ preventScroll: true });
+  const destination = crmPage + (current?.revision > 1 ? '#mensajes?sim=' + encodeURIComponent(current.id) : '#mensajes');
+  saveNavigation();
+  location.assign(destination);
 });
-get('reset').addEventListener('click', reset);
-get('open-crm').addEventListener('click', openCrm);
+const crmUpdates = typeof BroadcastChannel === 'function' ? new BroadcastChannel('suelo-crm-simulation') : null;
 
-if (typeof globalThis.crypto?.randomUUID === 'function') {
-  get('reset').disabled = false;
+try {
+  const account = await api('/api/session');
+  if (!account.demo || account.role === 'analyst') throw new Error('demo_only');
   get('open-crm').disabled = false;
-  activate(channel);
-} else {
-  get('status').textContent = 'Abre el enlace HTTPS de la demo para iniciar la prueba.';
+  const linked = new URLSearchParams(location.search).get('retomar');
+  const existing = Object.keys(channels).find((mode) => linked && saved.ids?.[mode] === linked);
+  const restored = !existing && linked && /^[a-f0-9-]{36}$/.test(linked)
+    ? await resume(undefined, linked).catch(() => undefined) : undefined;
+  await activate(existing ?? restored ?? (Object.hasOwn(channels, saved.channel) ? saved.channel : channel));
+} catch {
+  get('status').textContent = 'Abre el CRM de prueba para iniciar sesión.';
   for (const tab of tabs) tab.disabled = true;
 }

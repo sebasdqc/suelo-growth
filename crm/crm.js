@@ -1,0 +1,1053 @@
+import { cloudDemo, crmRequest, pilotPage } from '../crm-pilot/pilot-api.mjs';
+import { control, escape as e, formSpec, rangeStart, timeLabel, title, visitBase } from './forms.js';
+
+import { gridColumn as col, recordGrid } from './grid.js';
+import { contactHref, contactProfile, contactRoute, timelineLabels } from './contact-view.js';
+
+const $ = (selector) => document.querySelector(selector);
+const pages = {
+  resumen: ['Resumen', 'Búsquedas, atención y visitas en un solo lugar.'],
+  mensajes: ['Conversaciones', 'Sigue los mensajes de Instagram, Messenger y WhatsApp por etapa.'],
+  entradas: ['Entradas de WhatsApp', 'Convierte conversaciones recibidas en búsquedas y casos.'],
+  casos: ['Bandeja de casos', 'Asigna consultas y registra la atención del equipo.'],
+  contactos: ['Contactos', 'Consulta el perfil y las búsquedas de cada persona.'],
+  busquedas: ['Búsquedas', 'Revisa criterios, preferencias y próximos pasos.'],
+  inventario: ['Inventario', 'Mantén al día la disponibilidad y los datos de las fichas.'],
+  agenda: ['Agenda', 'Coordina visitas y confirma su resultado.'],
+  automatizaciones: ['Automatizaciones', 'Revisa tareas internas y simula avisos por canal.'],
+  respuestas: ['Respuestas guardadas', 'Copia textos aprobados para atender desde la bandeja del canal.'],
+  reportes: ['Reportes', 'Consulta resultados confirmados por período.']
+};
+const groups = [['Operación',['resumen','mensajes','entradas','casos','contactos','busquedas','inventario','agenda']],
+  ['Configuración',['automatizaciones','respuestas','reportes']]];
+let data;
+let session;
+let view = 'resumen';
+let presets;
+let preview;
+let report;
+let reportRange;
+let dialogAction;
+const listStates = new Map();
+
+function listState() {
+  if (!listStates.has(view)) listStates.set(view,{ filters:{},columns:new Map(),sort:null,direction:'ascending' });
+  return listStates.get(view);
+}
+
+class ApiError extends Error {
+  constructor(status, code) { super(code); this.status = status; }
+}
+const errors = {
+  unauthorized: 'La clave es incorrecta o la sesión terminó.',
+  forbidden: 'Tu rol no tiene permiso para esta acción.',
+  rate_limited: 'Espera un minuto antes de volver a intentar.',
+  version_conflict: 'Otro cambio actualizó este registro. Cierra el formulario y vuelve a abrirlo.',
+  invalid_option: 'El estado o valor elegido no está disponible para esta acción.',
+  invalid_schedule: 'Elige una fecha futura y un responsable.',
+  visit_evidence_required: 'El resultado requiere una referencia y una hora entre la cita y este momento.',
+  incomplete_search: 'Completa operación, zona, tipo, moneda, período y presupuesto.',
+  invalid_phone: 'Escribe el teléfono con código de país y solo dígitos después del signo +.',
+  invalid_email: 'Revisa el formato del correo.',
+  invalid_id: 'Usa una referencia corta, con letras, números, guiones o puntos.',
+  invalid_amount: 'Escribe un importe decimal sin separadores de miles.',
+  invalid_budget: 'El mínimo debe ser menor o igual al máximo.',
+  incompatible_period: 'Para compra, usa período total. Para alquiler, mensual o diario.',
+  expired_listing_verification: 'Verifica la disponibilidad con una fecha de vigencia futura.',
+  global_grant_unsupported: 'Activa los avisos por propósito. La opción global sirve para bajas.',
+  attribution_evidence_required: 'Registra el ID de anuncio o evidencia del origen.',
+  unknown_source_with_reference: 'Selecciona un origen para guardar la referencia.',
+  invalid_period: 'La fecha desde debe ser anterior a la fecha hasta.',
+  inactive_search: 'Solo las búsquedas activas pueden agendar una visita.',
+  case_owned_by_another: 'La conversación la lleva otro asesor. Solicita el traspaso a esa persona o a un administrador.',
+  invalid_board_transition: 'La conversación no puede pasar a esa etapa desde su estado actual.',
+  unknown_advisor: 'Selecciona un operador activo.',
+  provider_pause_pending: 'Confirma primero la gestión del turno en la bandeja del canal.',
+  social_text_key_unavailable: 'El servicio web necesita la clave de texto de la bandeja.',
+  slot_unavailable: 'El horario está ocupado. Elige otro.',
+  calendar_unavailable: 'No se pudo consultar Google Calendar. Intenta de nuevo.',
+  calendar_owner_changed: 'La visita ya tiene otro responsable.',
+  availability_required: 'Configura la disponibilidad del asesor antes de crear el enlace.',
+  invalid_availability: 'Selecciona horas válidas y duración entre 15 y 180 minutos.',
+  invalid_weekdays: 'Selecciona al menos un día.',
+  visit_not_bookable: 'La visita ya no admite reservas.',
+  booking_disabled: 'Configura el origen del servidor de reservas.',
+  unidentified_thread: 'La conversación aún no tiene una identidad válida.',
+  thread_already_linked: 'Ya existe una búsqueda activa para esta conversación.',
+  dispatch_already_processed: 'Ese recordatorio ya se procesó o requiere conciliación.',
+  dispatch_ineligible: 'El recordatorio dejó de ser elegible. Revisa la cita y sus preferencias.',
+  unverified_recipient: 'Registra el teléfono de la conversación en el contacto y verifica que coincida.',
+  dispatch_disabled: 'El envío está desactivado para esta instalación.',
+  persistence_unavailable: 'El registro no está disponible. Conserva los cambios e intenta de nuevo.'
+};
+
+function message(error) {
+  return errors[error.message] || (error instanceof ApiError ? 'Revisa los datos e intenta de nuevo.' : error.message);
+}
+
+async function api(path, payload) {
+  const response = await crmRequest(path, payload);
+  const result = await response.json();
+  if (!response.ok) throw new ApiError(response.status, result.error);
+  return result;
+}
+
+function notify(text, error = false) {
+  const element = $('#feedback');
+  element.hidden = !text;
+  element.classList.toggle('error', error);
+  element.textContent = text;
+}
+
+function loginMode() {
+  data = null;
+  session = null;
+  listStates.clear();
+  preview = undefined;
+  report = undefined;
+  $('#shell').hidden = true;
+  $('#view').replaceChildren();
+  $('#login').hidden = false;
+  const email = $('#crm-login-email');
+  email.hidden = !cloudDemo;
+  email.querySelector('input').required = cloudDemo;
+  if ($('#dialog').open) $('#dialog').close();
+  $('#login-form [name=' + (cloudDemo ? 'email' : 'token') + ']').focus();
+}
+
+async function load() {
+  session = await api('/api/session');
+  data = session.role === 'analyst' ? {} : await api('/api/snapshot');
+  $('#scope').textContent = session.demo ? 'Datos de demostración' : 'Operación local';
+  $('#operator').textContent = session.operator;
+  $('#login').hidden = true;
+  $('#shell').hidden = false;
+}
+
+function safely(handle) {
+  return async (...args) => {
+    try { await handle(...args); }
+    catch (error) {
+      if (error.status === 401) loginMode();
+      else notify(message(error), true);
+    }
+  };
+}
+
+function button(action, label, id, type = 'secondary') {
+  return `<button type="button" class="button ${type}" data-action="${action}" ${id === undefined ? '' : `data-id="${e(id)}"`}>${e(label)}</button>`;
+}
+
+function link(action, label, id) {
+  return `<button type="button" class="link" data-action="${action}" data-id="${e(id)}">${e(label)}</button>`;
+}
+
+function chip(value) {
+  const tone = ['active','available','completed','eligible','assigned','granted'].includes(value) ? 'good'
+    : ['queued','blocked','unverified','paused','revoked'].includes(value) ? 'warn'
+      : ['scheduled','requested'].includes(value) ? 'blue' : '';
+  return `<span class="chip ${tone}">${e(title(value))}</span>`;
+}
+
+const find = (collection, id) => data[collection].find((item) => item.id === id);
+const shortId = (id) => id?.length > 24 ? id.slice(0, 10) : id;
+const contactName = (item) => item.name || `Contacto ${shortId(item.id)}`;
+const person = (id) => contactName(find('contacts', id) ?? { id });
+const contactLink = (id, label, style = 'link') => `<a class="${style}" href="${contactHref(id)}">${e(label ?? person(id))}</a>`;
+const contactForSearch = (id) => find('searches',id)?.contactId;
+const searchName = (item) => `${person(item.contactId)} · ${title(item.criteria.zone)}`;
+const rowSearchName = (id) => find('searches', id) ? searchName(find('searches', id)) : shortId(id);
+const humanZone = (zone) => zone?.replaceAll('-',' ').replace(/^./,(initial) => initial.toUpperCase());
+const zoneLabel = (item) => humanZone(item?.criteria?.zone);
+const fold = (value) => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+const dateColumn = (id,label,value,options) => col(id,label,value,{ ...options,render:(row) => e(timeLabel(value(row))) });
+const statusColumn = (id,label,value) => col(id,label,value,{render:(row) => chip(value(row))});
+const field = (id,label,extra = false) => col(id,label,(item) => item[id],{extra});
+const personForSearch = (id) => { const search = find('searches',id); return search ? person(search.contactId) : shortId(id); };
+const contactCell = (searchId) => {
+  const id = contactForSearch(searchId);
+  return id ? contactLink(id) : e(shortId(searchId));
+};
+const number = new Intl.NumberFormat('es-VE',{maximumFractionDigits:2});
+const budget = (item) => {
+  const { budgetMin,budgetMax,currency,period } = item.criteria;
+  if (!budgetMin && !budgetMax) return '—';
+  const range = budgetMin && budgetMax ? `${number.format(budgetMin)} – ${number.format(budgetMax)}`
+    : budgetMax ? `Hasta ${number.format(budgetMax)}` : `Desde ${number.format(budgetMin)}`;
+  return [range,currency,period && title(period)].filter(Boolean).join(' · ');
+};
+
+function table(title, columns, rows, empty, note) {
+  return `<section class="table-card"><div class="card-head"><div><h2>${e(title)}</h2>${note ? `<p>${e(note)}</p>` : ''}</div></div>
+    ${rows.length ? `<div class="table-wrap" tabindex="0" aria-label="${e(title)}"><table aria-label="${e(title)}"><thead><tr>
+      ${columns.map((col) => `<th scope="col">${e(col)}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : `<p class="empty">${e(empty)}</p>`}</section>`;
+}
+const metric = (label, amount, hint, style = '') =>
+  `<section class="metric ${style}"><span>${e(label)}</span><strong>${e(amount)}</strong><small>${e(hint)}</small></section>`;
+
+const stages = [
+  ['unassigned','Nuevas','indigo'], ['queued','En cola','amber'],
+  ['pending','Por confirmar turno','purple'], ['assigned','En atención','teal'], ['resolved','Resueltas','slate']
+];
+const boardThreads = (snapshot = data) => [...snapshot.social, ...snapshot.intake,
+  ...(session?.demo ? snapshot.simulationThreads ?? [] : [])];
+const getThread = (id) => boardThreads().find((thread) => thread.id === id);
+const simulationTarget = () => new URLSearchParams(location.hash.split('?')[1]).get('sim');
+const stageOf = (thread) => thread.stage;
+const stageLabel = (thread) => stages.find(([key]) => key === stageOf(thread))?.[1] ?? title(thread.status);
+const canManageThread = (item) => item.status !== 'assigned' || item.owner === session.operator || session.role === 'admin';
+const allowedStages = (thread) => canManageThread(thread) ? thread.allowedStages : [];
+const threadName = (thread) => thread.contactId ? person(thread.contactId) : 'Identidad pendiente';
+const stageOrigin = { manychat:'Traspaso de Manychat', kapso:'Traspaso de Kapso' };
+const simulationChannel = { app: 'In App', whatsapp: 'WhatsApp de prueba', social: 'RRSS' };
+
+function filtered(rows, summary, { status = (item) => item.state ?? item.status, channel = (item) => item.channel, owner = (item) => item.owner } = {}) {
+  const filters = listState().filters;
+  const text = fold(filters.text?.trim());
+  return rows.filter((item) => (!filters.status || filters.status === status(item))
+    && (!filters.channel || filters.channel === channel(item))
+    && (!filters.owner || filters.owner === (owner(item) ?? 'none'))
+    && (!text || fold(summary(item)).includes(text)));
+}
+
+function grid(label,columns,source,summary,action,empty,accessors) {
+  const rows = filtered(source,summary,accessors);
+  return recordGrid({label,columns,rows,total:source.length,preferences:listState(),empty,action});
+}
+
+function socialCard(item) {
+  const name = threadName(item);
+  const known = find('contacts',item.contactId)?.name;
+  const initials = known ? name.split(/\s+/).slice(0,2).map((word) => word[0]).join('') : name.startsWith('Contacto') ? 'C' : name[0];
+  const search = item.searchId && find('searches',item.searchId);
+  const location = search && zoneLabel(search);
+  let quickAction = '';
+  if (allowedStages(item).length) {
+    if (stageOf(item) === 'pending') quickAction = button('confirm-social','Confirmar turno',item.id);
+    else if (item.status === 'assigned') quickAction = button('case-detail','Ver caso',item.caseId);
+    else if (item.status !== 'resolved') quickAction = button('board-assign','Asignar',item.id);
+  }
+  return `<article class="conversation-card${item.simulation && item.id === simulationTarget() ? ' conversation-highlight' : ''}" data-thread="${e(item.id)}">
+    <div class="conversation-top">
+      <span class="avatar avatar-${e(item.channel)}" aria-hidden="true">${e(initials)}</span>
+      <div>${link('social-detail',name,item.id)}<p>${item.simulation ? simulationChannel[item.mode] ?? 'Chat de prueba' : e(title(item.channel))}${location ? ' · '+e(location) : ''}</p></div>
+      ${allowedStages(item).length ? `<button type="button" class="board-grip" data-action="choose-stage" data-id="${e(item.id)}" aria-label="Mover a ${e(name)}" title="Arrastra o elige una etapa"><span aria-hidden="true">⠿</span></button>` : ''}
+    </div>
+    <dl class="conversation-meta">
+      <div><dt>Asesor</dt><dd>${e(item.owner ?? 'Sin asignar')}</dd></div>
+      <div><dt>Última entrada</dt><dd>${e(timeLabel(item.latestAt))}</dd></div>
+      ${stageOrigin[item.stageSource] ? `<div><dt>Etapa actual</dt><dd>${stageOrigin[item.stageSource]}</dd></div>` : ''}
+    </dl>
+    <footer><span>${e(item.count)} ${item.count === 1 ? 'mensaje' : 'mensajes'}${item.sourceRef ? ' · Meta Ads' : ''}</span>${quickAction}</footer>
+  </article>`;
+}
+
+const lists = {
+  mensajes() {
+    const threads = boardThreads();
+    const rows = filtered(threads,(item) => `${threadName(item)} ${item.owner ?? ''} ${item.sourceRef ?? ''} ${item.threadRef ?? ''} ${zoneLabel(item.searchId && find('searches',item.searchId)) ?? ''}`,{status:stageOf})
+      .sort((a,b) => b.latestAt.localeCompare(a.latestAt));
+    if (!threads.length) return '<section class="card"><h2>Sin conversaciones todavía</h2><p class="muted">Los mensajes aparecerán aquí al recibirlos.</p></section>';
+    return `<p class="board-help">Arrastra desde el asa o úsala para elegir una etapa.</p>
+    <section class="board" aria-label="Tablero de conversaciones" role="region" tabindex="0">${stages.map(([key,label,tone]) => {
+      const cards = rows.filter((item) => stageOf(item) === key);
+      return `<section class="board-column lane-${tone}" aria-label="${label}" data-stage="${key}">
+        <header><h2>${label}</h2><span>${cards.length}</span></header>
+        <div class="board-cards">${cards.map(socialCard).join('') || '<p class="lane-empty">Sin conversaciones</p>'}</div>
+      </section>`;
+    }).join('')}</section>`;
+  },
+  entradas() {
+    return grid('Conversaciones de WhatsApp',[
+      col('person','Contacto',(item) => threadName(item),{render:(item) => item.contactId ? contactLink(item.contactId) : 'Identidad pendiente'}),
+      field('threadRef','Referencia'),dateColumn('latestAt','Última entrada',(item) => item.latestAt),
+      field('count','Mensajes'),col('sourceRef','Origen',(item) => item.sourceRef ? `Meta Ads · ${item.sourceRef}` : 'Desconocido'),
+      col('linked','Seguimiento',(item) => item.searchId ? 'Vinculada' : item.contactId ? 'Por registrar' : 'Identidad pendiente'),
+      field('account','Cuenta',true)
+    ], data.intake,(item) => `${threadName(item)} ${item.threadRef} ${item.account} ${item.sourceRef ?? ''}`,(item) =>
+      item.searchId ? button('search-detail','Ver búsqueda',item.searchId) : item.contactId ? button('open-intake','Registrar búsqueda',item.id) : '—',
+    'Aún no hay conversaciones de Kapso.');
+  },
+  casos() {
+    return grid('Cola de atención',[
+      col('contact','Contacto',(item) => personForSearch(item.searchId),{render:(item) => contactCell(item.searchId)}),
+      statusColumn('state','Estado',(item) => item.state),field('owner','Responsable'),
+      col('channel','Canal',(item) => title(find('searches',item.searchId)?.channel)),
+      dateColumn('handoffAt','Traspaso',(item) => item.handoffAt),
+      dateColumn('firstUsefulReplyAt','Primera respuesta útil',(item) => item.firstUsefulReplyAt),
+      field('usefulReplyEvidence','Evidencia',true),col('reference','Referencia',(item) => shortId(item.id),{extra:true})
+    ],data.cases,(item) => `${rowSearchName(item.searchId)} ${item.owner ?? ''} ${item.id}`,
+    (item) => button('case-detail','Abrir',item.id),'No hay casos con estos filtros.',{channel:(item) => find('searches',item.searchId)?.channel});
+  },
+  contactos() {
+    return grid('Contactos',[
+      col('name','Contacto',contactName,{render:(item) => contactLink(item.id,contactName(item))}),
+      col('roles','Perfil',(item) => item.roles?.map(title).join(' · ')),
+      field('email','Correo'),field('phone','Teléfono'),
+      field('owner','Responsable'),field('organization','Empresa o inmobiliaria',true),
+      col('searches','Búsquedas',(item) => data.searches.filter(({contactId}) => contactId === item.id).length),
+      col('active','Búsquedas activas',(item) => data.searches.filter(({contactId,state}) => contactId === item.id && state === 'active').length),
+      col('reference','Referencia',(item) => shortId(item.id),{extra:true})
+    ],data.contacts,(item) => `${contactName(item)} ${item.email ?? ''} ${item.phone ?? ''} ${item.organization ?? ''} ${item.owner ?? ''} ${item.roles?.map(title).join(' ') ?? ''} ${item.id}`,
+    (item) => contactLink(item.id,'Ver ficha','button secondary'),'No hay contactos con estos filtros.');
+  },
+  busquedas() {
+    return grid('Registro de búsquedas',[
+      col('contact','Contacto',(item) => person(item.contactId),{render:(item) => contactLink(item.contactId)}),
+      col('zone','Zona',zoneLabel),col('operation','Operación',(item) => title(item.criteria.operation)),
+      col('propertyType','Tipo',(item) => item.criteria.propertyType),
+      col('budget','Presupuesto',(item) => item.criteria.budgetMax != null || item.criteria.budgetMin != null ? Number(item.criteria.budgetMax ?? item.criteria.budgetMin) : undefined,{render:(item) => e(budget(item))}),
+      col('channel','Canal',(item) => title(item.channel)),statusColumn('state','Estado',(item) => item.state),
+      col('owner','Responsable',(item) => find('cases',item.caseId)?.owner),
+      col('source','Origen',(item) => title(item.source),{extra:true}),field('sourceRef','Ref. del anuncio',true),
+      dateColumn('openedAt','Creada',(item) => item.openedAt,{extra:true}),
+      dateColumn('qualifiedAt','Calificada',(item) => item.qualifiedAt,{extra:true}),
+      dateColumn('lastActivity','Última actividad',(item) => item.lastActivity,{extra:true}),
+      col('requirements','Requisitos',(item) => item.criteria.requirements?.join(', '),{extra:true}),
+      col('reference','Referencia',(item) => shortId(item.id),{extra:true})
+    ],data.searches,(item) => `${searchName(item)} ${zoneLabel(item) ?? ''} ${item.criteria.propertyType ?? ''} ${item.sourceRef ?? ''} ${item.id}`,
+    (item) => button('search-detail','Abrir',item.id),'No hay búsquedas con estos filtros.',{owner:(item) => find('cases',item.caseId)?.owner});
+  },
+  inventario() {
+    const status = (item) => item.status === 'available' && new Date(item.verifiedUntil) <= new Date() ? 'unverified' : item.status;
+    return grid('Fichas registradas',[
+      field('propertyId','Inmueble'),col('zone','Zona',(item) => humanZone(item.zone)),
+      col('operation','Operación',(item) => title(item.operation)),field('propertyType','Tipo'),
+      col('price','Precio',(item) => Number(item.price),{render:(item) => e(`${item.currency} ${number.format(item.price)}`)}),
+      col('period','Período',(item) => title(item.period)),statusColumn('status','Disponibilidad',status),
+      dateColumn('verifiedUntil','Vigencia hasta',(item) => item.verifiedUntil),
+      col('requirements','Requisitos',(item) => item.requirements?.join(', '),{extra:true}),
+      col('reference','Referencia de ficha',(item) => shortId(item.id),{extra:true})
+    ],data.listings,(item) => `${item.propertyId} ${humanZone(item.zone) ?? ''} ${item.propertyType}`,
+    (item) => button('listing-form','Editar',item.id),'No hay fichas con estos filtros.',{status});
+  },
+  agenda() {
+    const advisors = session.role === 'admin' ? data.advisors : [session.operator];
+    const visits = data.visits.toSorted((a,b) => (a.scheduledFor ?? '').localeCompare(b.scheduledFor ?? ''));
+    return `<div class="stack">
+      <section class="card agenda-settings"><div><h2>Disponibilidad y calendarios</h2>
+        <p class="muted">${data.calendarOwners.length ? 'Google Calendar: '+e(data.calendarOwners.join(', ')) : 'Disponibilidad local e invitación .ics'}</p></div>
+        <div class="actions">${advisors.map((owner) => button('availability-form',owner,owner)).join('')}</div>
+      </section>
+      ${grid('Visitas',[
+        col('contact','Cliente',(item) => personForSearch(item.searchId),{render:(item) => contactCell(item.searchId)}),
+        field('propertyId','Inmueble'),col('zone','Zona',(item) => zoneLabel(find('searches',item.searchId))),
+        dateColumn('scheduledFor','Fecha y hora · Caracas',(item) => item.scheduledFor),
+        col('duration','Duración',(item) => item.scheduledFor ? item.durationMinutes ?? 30 : undefined,
+          {render:(item) => item.scheduledFor ? `${e(item.durationMinutes ?? 30)} min` : '—'}),
+        statusColumn('status','Estado',(item) => item.status),field('owner','Responsable'),
+        col('calendar','Calendario',calendarLabel),col('booking','Enlace',(item) => bookingLinkLabel(item.id)),
+        col('channel','Canal',(item) => title(find('searches',item.searchId)?.channel),{extra:true}),
+        col('method','Método de reserva',(item) => !item.scheduledFor ? undefined : item.bookedByClient ? 'Cliente' : 'Equipo',{extra:true}),
+        dateColumn('completedAt','Hora efectiva',(item) => item.completedAt,{extra:true}),
+        field('evidence','Evidencia',true),col('reference','Referencia',(item) => shortId(item.id),{extra:true})
+      ],visits,(item) => `${rowSearchName(item.searchId)} ${zoneLabel(find('searches',item.searchId)) ?? ''} ${item.propertyId} ${item.owner ?? ''} ${item.id}`,
+      (item) => button('visit-detail','Abrir',item.id),'No hay visitas con estos filtros.',{channel:(item) => find('searches',item.searchId)?.channel})}</div>`;
+  }
+};
+
+const statuses = {
+  mensajes: stages.map(([key,label]) => [key,label]), entradas: [], casos: ['queued','assigned','resolved'], contactos: [],
+  busquedas: ['active','paused','closed'], inventario: ['available','unverified','withdrawn'],
+  agenda: ['requested','scheduled','completed','cancelled','no_show']
+};
+const primaryActions = {
+  resumen: ['search-form','Nueva búsqueda'], contactos: ['contact-form','Nuevo contacto'],
+  busquedas: ['search-form','Nueva búsqueda'], inventario: ['listing-form','Nueva ficha'], agenda: ['visit-form','Solicitar visita'],
+  automatizaciones: ['rules-form','Configurar reglas'], mensajes: ['refresh-inbox','Actualizar']
+};
+
+function filters() {
+  const selected = listState().filters;
+  const hasChannel = ['mensajes','casos','busquedas','agenda'].includes(view);
+  const canOwn = hasChannel;
+  const owners = [...new Set([
+    ...data.advisors, ...(view === 'agenda' ? data.visits : data.cases).map(({owner}) => owner).filter(Boolean)
+  ])].sort((a,b) => a.localeCompare(b,'es'));
+  return `<div class="filters list-filters">
+    <label>Buscar<input id="filter-text" data-filter="text" type="search" maxlength="120" placeholder="Nombre, referencia o zona" value="${e(selected.text)}"></label>
+    ${statuses[view].length ? listSelect('status', view === 'mensajes' ? 'Etapa' : 'Estado',statuses[view],selected.status) : ''}
+    ${hasChannel ? listSelect('channel','Canal',view === 'mensajes' ? ['instagram','messenger','whatsapp'] : ['instagram','messenger','whatsapp','manual'],selected.channel) : ''}
+    ${canOwn ? listSelect('owner',view === 'mensajes' ? 'Asesor' : 'Responsable',[['none','Sin asignar'],...owners.map((name) => [name,name])],selected.owner) : ''}
+    ${button('reset-filters','Limpiar filtros')}
+    </div><div id="results">${lists[view]()}</div>`;
+}
+
+function listSelect(key,label,items,selected) {
+  return `<label>${e(label)}<select id="filter-${key}" data-filter="${key}" aria-label="${e(label)}"><option value="">Todos</option>
+    ${items.map((item) => {
+      const [value,text] = Array.isArray(item) ? item : [item,title(item)];
+      return `<option value="${e(value)}" ${value === selected ? 'selected' : ''}>${e(text)}</option>`;
+    }).join('')}</select></label>`;
+}
+
+function updateResults({ selector } = {}) {
+  const results = $('#results');
+  if (!results) return;
+  const scroll = results.querySelector('.records-scroll,.board')?.scrollLeft ?? 0;
+  const menuOpen = $('#columns-menu')?.open;
+  results.innerHTML = lists[view]();
+  const scroller = results.querySelector('.records-scroll,.board');
+  if (scroller) scroller.scrollLeft = scroll;
+  if (menuOpen && $('#columns-menu')) $('#columns-menu').open = true;
+  if (selector) results.querySelector(selector)?.focus({preventScroll:true});
+}
+
+function overview() {
+  const queued = data.cases.filter(({state}) => state === 'queued');
+  const upcoming = data.visits.filter(({ status, scheduledFor }) => status === 'scheduled' && new Date(scheduledFor) > new Date())
+    .sort((a,b) => a.scheduledFor.localeCompare(b.scheduledFor));
+  const next = upcoming.slice(0,5);
+  return `<div class="stack"><div class="metrics">
+    ${metric('Visitas realizadas',data.visits.filter(({status}) => status === 'completed').length,'Confirmadas con evidencia','featured')}
+    ${metric('Búsquedas activas',data.searches.filter(({state}) => state === 'active').length,'En seguimiento','tinted')}
+    ${metric('Casos sin responsable',queued.length,'Requieren asignación')}
+    ${metric('Visitas agendadas',upcoming.length,'Pendientes de realizar')}
+    </div>
+    ${table('Casos por asignar', ['Búsqueda','Recibido',''], queued.slice(0,6).map((item) => [link('search-detail',rowSearchName(item.searchId),item.searchId),e(timeLabel(item.handoffAt)),button('case-detail','Asignar',item.id)]),'La cola está al día.')}
+    ${table('Próximas visitas', ['Búsqueda','Inmueble','Hora · Caracas',''],next.map((item) => [link('search-detail',rowSearchName(item.searchId),item.searchId),e(item.propertyId),e(timeLabel(item.scheduledFor)),button('visit-detail','Abrir',item.id)]),'No hay visitas próximas.')}</div>`;
+}
+
+const dispatchLabels = {
+  pending: 'Pendiente de aprobación', cancelled: 'Retirado', sending: 'En proceso · conciliar si persiste',
+  blocked: 'Bloqueado', accepted: 'Aceptado por el proveedor', rejected: 'Rechazado', uncertain: 'Requiere conciliación',
+  sent: 'Enviado', delivered: 'Entregado', read: 'Leído', failed: 'Falló la entrega',
+  duplicate_visit_time: 'Esa hora ya se procesó', wrong_account: 'Cuenta distinta', unverified_recipient: 'Destinatario sin evidencia', provider_rejected: 'Proveedor rechazó',
+  transport_uncertain: 'Envío sin confirmar', unconfirmed_receipt: 'Acuse incompleto'
+};
+function automation() {
+  const decisions = preview ?? data.decisions;
+  const dispatch = new Map(data.outbox.map((item) => [item.id,item]));
+  return `<div class="stack"><div class="notice">${data.dispatchEnabled
+    ? 'El envío requiere aprobación manual. Solo recordatorios de visita por WhatsApp.'
+    : 'Envío externo desactivado. Se pueden simular y preparar recordatorios de WhatsApp.'}</div>
+    <section class="card"><div class="card-head"><div><h2>Reglas publicadas</h2><p>Versión ${data.rules.version} · ${data.rules.paused ? 'Avisos en pausa' : 'Evaluación activa'}</p></div></div>
+    <div class="actions">${button('simulate','Simular')}${session.role === 'admin' ? button('evaluate','Evaluar y registrar',undefined,'primary') : ''}${preview ? button('clear-preview','Ver registro') : ''}</div></section>
+    ${table(preview ? 'Resultados de la simulación' : 'Decisiones registradas',['Regla','Referencia','Acción','Estado','Motivo',''],
+    decisions.map((item) => [e(title(item.kind)),e(shortId(item.entityId)),item.action === 'internal_task' ? 'Tarea interna' : 'Aviso simulado',
+      chip(item.status),e(title(item.reason === 'paused' ? 'paused_rule' : item.reason)),
+      session.role === 'admin' && item.channel === 'whatsapp' && item.kind === 'reminder' && item.status === 'eligible' && (!dispatch.has(item.id) || ['blocked','cancelled'].includes(dispatch.get(item.id).status))
+        ? button('prepare','Preparar recordatorio',item.id) : '']), 'Aún no hay decisiones para mostrar.')}
+    ${table('Cola de recordatorios',['Búsqueda','Visita · Caracas','Estado','Entrega','Motivo',''],
+      data.outbox.map((item) => [
+        link('search-detail',rowSearchName(item.searchId),item.searchId),e(timeLabel(item.scheduledFor)),
+        e(dispatchLabels[item.status]),e(dispatchLabels[item.delivery] ?? '—'),e(dispatchLabels[item.reason] ?? title(item.reason)),
+        session.role === 'admin' && item.status === 'pending'
+          ? `<div class="actions">${data.dispatchEnabled ? button('send-reminder','Revisar envío',item.id) : ''}${button('cancel-reminder','Retirar',item.id)}</div>` : ''
+      ]), 'Aún no hay recordatorios preparados.')}</div>`;
+}
+
+function presetsView() {
+  return presets ? table('Presets de Instagram',['Respuesta','Uso',''],presets.map((item, index) => [
+    `<div class="preset-text">${e(item.text)}</div>`,`<div class="preset-text">${e(item.usage)}</div>`,button('copy-preset','Copiar',index)
+  ]),'No hay presets.') : '<p class="notice" role="status">Cargando presets…</p>';
+}
+
+const metrics = [
+  ['searches','Búsquedas recibidas'],['qualifiedSearches','Búsquedas calificadas'],['attributedSearches','Origen conocido'],
+  ['unattributedSearches','Origen desconocido'],['completedVisits','Visitas realizadas'],['searchesWithCompletedVisit','Búsquedas con visita'],
+  ['firstUsefulReplies','Respuestas humanas útiles'],['scheduledWithoutOutcome','Visitas sin resultado'],
+  ['openCasesWithoutOwnerAtCutoff','Casos sin responsable al corte']
+];
+function isoDay(date) {
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas',dateStyle:'short'}).format(date);
+}
+function reportView() {
+  reportRange ??= { since: isoDay(new Date(Date.now() - 6 * 86400000)), until: isoDay(new Date(Date.now() + 86400000)) };
+  return `<form id="report-form" class="filters">${control('since','Desde · Caracas',reportRange.since,{required:true,type:'date'})}
+    ${control('until','Hasta · fecha excluida',reportRange.until,{required:true,type:'date'})}<button class="button primary">Consultar</button>
+    ${report ? button('download-report','Exportar CSV') : ''}</form>
+    ${report ? table('Resultados del período',['Indicador','Total'],metrics.map(([key,label]) => [e(label),e(report[key])]),'',
+      'La fecha de inicio se incluye y la fecha final marca el corte.') : '<p class="notice">Selecciona el período para calcular los resultados.</p>'}`;
+}
+
+function render() {
+  if (!data) return;
+  const slug = location.hash.slice(1).split('?')[0];
+  const profile = session.role === 'analyst' ? undefined : contactRoute(slug);
+  view = session.role === 'analyst' ? 'reportes' : profile ? 'contactos' : Object.hasOwn(pages,slug) ? slug : 'resumen';
+  const [name, description] = pages[view];
+  $('#page-title').textContent = name;
+  $('#page-desc').textContent = description;
+  $('#breadcrumb').textContent = name;
+  const record = profile && find('contacts',profile.id);
+  document.title = record ? `${contactName(record)} · Suelo CRM` : 'Suelo CRM';
+  $('#page-intro').hidden = !!profile;
+  if (profile) {
+    const directory = document.createElement('a');
+    directory.href = '#contactos';
+    directory.textContent = 'Contactos';
+    const separator = document.createElement('span');
+    separator.className = 'breadcrumb-separator';
+    separator.setAttribute('aria-hidden','true');
+    separator.textContent = '›';
+    $('#breadcrumb').replaceChildren(directory,separator,document.createTextNode(record ? contactName(record) : 'Ficha'));
+  }
+  const navigation = session.role === 'analyst' ? [['Reportes',['reportes']]] : groups;
+  $('#nav').innerHTML = navigation.map(([label, names]) => `<p class="nav-label">${label}</p>${names.map((key) =>
+    `<a class="nav-link" href="#${key}" ${key === view ? 'aria-current="page"' : ''}>${pages[key][0]}</a>`).join('')}`).join('');
+  if (session.demo && session.role !== 'analyst') {
+    $('#nav').insertAdjacentHTML('beforeend', `<a class="nav-link" href="${pilotPage}">Piloto conversacional</a>`
+      + (cloudDemo ? '' : '<a class="nav-link" href="/simulacion" target="_blank" rel="noopener">Simulación de chat ↗</a>'));
+  }
+  $('#back-to-pilot').hidden = !(session.demo && session.role !== 'analyst');
+  const linkedSimulation = view === 'mensajes' && simulationTarget();
+  $('#back-to-pilot').href = linkedSimulation && /^[a-f0-9-]{36}$/.test(linkedSimulation)
+    ? pilotPage + '?retomar=' + encodeURIComponent(linkedSimulation) : pilotPage;
+  $('#actions').innerHTML = primaryActions[view] && (view !== 'automatizaciones' || session.role === 'admin') ? button(...primaryActions[view], undefined, 'primary') : '';
+  const content = { resumen: overview, automatizaciones: automation, respuestas: presetsView, reportes: reportView };
+  $('#view').innerHTML = profile ? contactProfile(data,profile.id,profile.section,{button,chip,table,stageLabel,zoneLabel,budget})
+    : lists[view] ? filters() : content[view]();
+}
+
+function dialog(title, html) {
+  const modal = $('#dialog');
+  $('#dialog-content').innerHTML = `<header class="dialog-head"><h2 id="dialog-title">${e(title)}</h2>
+    ${button('close','Cerrar')}</header><div class="dialog-body">${html}</div>`;
+  if (!modal.open) modal.showModal();
+  else modal.querySelector('[data-action=close]').focus();
+}
+
+function details(rows) {
+  return `<div class="detail-grid">${rows.map(([key,val]) => `<div><small>${e(key)}</small><span>${e(val ?? '—')}</span></div>`).join('')}</div>`;
+}
+
+function searchDetail(id) {
+  const item = find('searches', id);
+  if (!item) return dialog('Búsqueda pendiente', '<p class="notice">El caso llegó antes de que se registraran los datos de la búsqueda.</p>');
+  const linked = find('cases',item.caseId);
+  const related = data.visits.filter(({ searchId }) => searchId === id);
+  const timeline = Object.hasOwn(data.timeline,id) ? data.timeline[id] : [];
+  const notes = data.notes.filter(({ searchId }) => searchId === id).toReversed();
+  const preferences = data.preferences.filter((entry) => entry.searchId === id || entry.searchId === '*' &&
+    entry.contactId === item.contactId && entry.channel === item.channel && entry.account === item.account);
+  const chat = item.simulation;
+  const optionEvents = { opcion_preparada: 'Mostrada', interes_expresado: 'Le interesa',
+    opcion_descartada: 'Descartada', motivo_descarte: 'Motivo de descarte', visita_solicitada: 'Visita solicitada' };
+  dialog(searchName(item), `${details([
+    ['Operación',title(item.criteria.operation ?? chat?.operation)],['Tipo',item.criteria.propertyType ?? chat?.values.tipo],['Estado',title(item.state)],
+    ['Presupuesto',[item.criteria.budgetMin,item.criteria.budgetMax].filter(Boolean).join(' a ') + (item.criteria.currency ? ` ${item.criteria.currency}` : '') || '—'],
+    ['Origen',title(item.source)],['Referencia de origen',item.sourceRef],['Calificada',timeLabel(item.qualifiedAt)]
+  ])}
+  ${chat ? `<section><h3>Captura del chat de prueba</h3>${details([
+    ['Zona',chat.values.zona],['Requisitos',chat.values.requisitos],['Preferencias',chat.values.preferencias],
+    ['Gestión',chat.values.gestion],['Asesor',chat.values.asesor],['Organización',chat.values.organizacion],
+    ['Horario propuesto',chat.values.horarioPreferido],['Confirmada por el cliente',timeLabel(chat.confirmedAt)]
+  ])}
+  ${chat.outcomes.filter(({ type }) => Object.hasOwn(optionEvents,type)).map(({ type, listingId, reason }) =>
+    `<p class="note">${e(listingId)} · ${e(optionEvents[type])}${reason ? ' · ' + e(title(reason)) : ''}</p>`).join('')}</section>` : ''}
+  <div class="actions">${contactLink(item.contactId,'Ver ficha del cliente','button secondary')}${button('search-form','Editar criterios',id)}${item.state === 'active' && !item.qualifiedAt ? button('qualify-form','Calificar',id) : ''}
+    ${linked ? button('case-detail','Ver caso',linked.id) : button('queue','Enviar a bandeja',id)}
+    ${item.state === 'active' ? button('visit-form','Solicitar visita',id) : ''}
+    ${button('interest-form','Registrar interés',id)}${button('preference-form','Preferencias',id)}${button('activity','Registrar actividad',id)}</div>
+  <section><h3>Visitas</h3>${related.length ? related.map((item) => `<p class="note">${link('visit-detail',`${item.propertyId} · ${title(item.status)}`,item.id)}</p>`).join('') : '<p class="muted">Sin visitas registradas.</p>'}</section>
+  <section><h3>Preferencias</h3>${preferences.length ? preferences.map((item) => `<p class="note">${e(title(item.purpose))} · ${chip(item.status)}</p>`).join('') : '<p class="muted">Sin preferencias registradas.</p>'}</section>
+  <section><div class="card-head"><h3>Notas internas</h3>${button('note-form','Añadir nota',id)}</div>
+  ${notes.map((item) => `<p class="note">${e(item.body)}<br><small class="muted">${e(timeLabel(item.at))}</small></p>`).join('') || '<p class="muted">Sin notas.</p>'}</section>
+  <section><h3>Historial de cambios</h3>${timeline.map((item) => `<p class="note">${e(timelineLabels[item.type])}
+    ${item.status ? chip(item.status) : ''}<br><small class="muted">${e(timeLabel(item.at))}</small></p>`).join('')}</section>`);
+}
+
+async function socialDetail(id, before) {
+  const thread = getThread(id);
+  if (!thread) return;
+  if (thread.simulation) {
+    dialog('Chat de prueba · ' + threadName(thread), `
+      ${details([['Etapa',stageLabel(thread)],['Responsable',thread.owner],['Última interacción',timeLabel(thread.latestAt)]])}
+      <div class="actions">${contactLink(thread.contactId,'Ver ficha del cliente','button secondary')}
+      ${thread.searchId ? button('search-detail','Ver búsqueda',thread.searchId) : ''}
+      ${thread.caseId ? button('case-detail','Ver caso',thread.caseId) : ''}</div>
+      <section class="stack"><h3>Mensajes recientes de prueba</h3>
+      ${thread.messages.map((message) => `<article class="social-message ${message.direction === 'outbound' ? 'echo' : ''}">
+        <small>${message.direction === 'outbound' ? 'Asistente de Suelo' : 'Contacto'} · ${e(timeLabel(message.at))}</small><p>${e(message.text)}</p>
+      </article>`).join('') || '<p class="muted">Sin mensajes disponibles.</p>'}</section>`);
+    return;
+  }
+  const whatsapp = thread.channel === 'whatsapp';
+  const query = new URLSearchParams({ thread:id });
+  if (before) query.set('before',before);
+  const { messages, before: older } = whatsapp ? { messages:[] } : await api(`/api/social/messages?${query}`);
+  const canMove = allowedStages(thread);
+  dialog(`${title(thread.channel)} · ${threadName(thread)}`,`
+    ${details([['Etapa',stageLabel(thread)],['Asesor',thread.owner],['Origen',thread.sourceRef ? `Meta Ads · ${thread.sourceRef}` : 'Desconocido'],
+      ['Turno en el canal',thread.providerPause === 'confirmed' ? 'Confirmado por un operador' : thread.stage === 'pending' ? 'Pendiente de confirmar' : 'Pendiente de asignación'],
+      ...(whatsapp ? [['Referencia de Kapso',thread.threadRef],['Última entrada',timeLabel(thread.latestAt)]] : [])])}
+    <div class="actions">
+      ${thread.contactId ? contactLink(thread.contactId,'Ver ficha del cliente','button secondary') : ''}
+      ${canMove.includes('pending') ? button('board-assign','Asignar a un asesor',id,'primary') : ''}
+      ${canMove.includes('assigned') ? button('confirm-social','Confirmar turno en el canal',id) : ''}
+      ${!whatsapp && thread.status === 'assigned' && canMove.length ? button('social-form','Reasignar asesor',id): ''}
+      ${canMove.length ? button('choose-stage','Mover de etapa',id) : ''}
+      ${thread.searchId ? button('search-detail','Ver búsqueda',thread.searchId) : ''}
+      ${thread.caseId ? button('case-detail','Ver caso',thread.caseId) : ''}
+      ${button('social-detail','Actualizar',id)}
+    </div>
+    ${whatsapp ? '<p class="note">El historial de mensajes de WhatsApp se consulta en Kapso.</p>' : `<section class="stack"><h3>Mensajes recibidos por webhook</h3>
+      ${messages.length ? messages.map((message) => `<article class="social-message ${message.direction === 'outbound' ? 'echo' : ''}">
+        <small>${message.direction === 'outbound' ? 'Eco del canal' : 'Contacto'} · ${e(timeLabel(message.occurredAt))}</small>
+        <p>${e(message.removed ? 'Mensaje retirado' : message.text ?? (message.hasAttachment ? 'Adjunto · revisar en la bandeja del canal' : 'Contenido sin vista previa'))}</p>
+      </article>`).join('') : '<p class="muted">Sin mensajes en esta página.</p>'}
+      ${older ? button('older-social','Ver mensajes anteriores',`${id}:${older}`) : ''}
+      ${before ? button('social-detail','Volver a los recientes',id) : ''}
+    </section>`}
+    <p class="notice">El CRM registra el traspaso. Verifica el turno y, si hay automatización, su pausa en la bandeja del canal antes de continuar.</p>`);
+}
+
+function caseDetail(id) {
+  const item = find('cases',id);
+  if (!item) return;
+  const thread = boardThreads().find((entry) => !entry.simulation && entry.caseId === id);
+  const contactId = contactForSearch(item.searchId) ?? thread?.contactId;
+  const canManage = !thread || canManageThread(thread);
+  dialog('Caso de atención', `${details([['Búsqueda',rowSearchName(item.searchId)],['Estado',title(item.state)],['Responsable',item.owner],
+    ['Traspaso',timeLabel(item.handoffAt)],['Primera respuesta útil',timeLabel(item.firstUsefulReplyAt)]])}
+    <div class="actions">${contactId ? contactLink(contactId,'Ver ficha del cliente','button secondary') : ''}${button('search-detail','Ver búsqueda',item.searchId)}
+    ${thread ? button('social-detail','Ver conversación',thread.id) : ''}
+    ${item.state === 'queued' ? button(thread ? 'board-assign' : 'assign-form','Asignar caso',thread?.id ?? id,'primary') : ''}
+    ${thread && allowedStages(thread).includes('assigned') ? button('confirm-social','Confirmar turno',thread.id) : ''}
+    ${item.state === 'assigned' && canManage && !item.firstUsefulReplyAt && (!thread || item.providerPause === 'confirmed') ? button('reply-form','Registrar respuesta útil',id) : ''}
+    ${canManage && (thread ? allowedStages(thread).includes('resolved') : item.state !== 'resolved') ? button('resolve','Resolver caso',id) : ''}
+    ${canManage && (thread ? allowedStages(thread).includes('queued') : item.state !== 'queued') ? button('requeue','Volver a la cola',id) : ''}</div>`);
+}
+
+function calendarLabel(item) {
+  if (!data.calendarOwners.includes(item.owner) || !item.scheduledFor) return '—';
+  const sync = data.calendarSync.find((entry) => entry.visitId === item.id && entry.owner === item.owner);
+  const revision = `${item.version}:${item.status === 'cancelled' ? 'remove' : 'update'}`;
+  return sync?.revision === revision && sync.status === 'synced' ? 'Sincronizado' : 'Pendiente';
+}
+
+function bookingLinkLabel(id) {
+  const link = data.bookingLinks.find((item) => item.visitId === id);
+  if (!link) return 'Sin enlace';
+  if (link.revoked) return 'Revocado';
+  return new Date(link.expiresAt) > new Date() ? 'Vigente' : 'Vencido';
+}
+
+function visitDetail(id) {
+  const item = find('visits',id);
+  if (!item) return;
+  const shared = data.bookingLinks.find((link) => link.visitId === id && !link.revoked && new Date(link.expiresAt) > new Date());
+  const contactId = contactForSearch(item.searchId);
+  dialog('Detalle de visita', `${details([['Inmueble',item.propertyId],['Estado',title(item.status)],['Hora · Caracas',timeLabel(item.scheduledFor)],
+   ['Responsable',item.owner],['Referencia de resultado',item.evidence],['Hora efectiva',timeLabel(item.completedAt)],['Calendario',calendarLabel(item)],['Enlace',shared ? 'Vigente hasta '+timeLabel(shared.expiresAt) : '—']])}<div class="actions">
+   ${contactId ? contactLink(contactId,'Ver ficha del cliente','button secondary') : ''}${button('search-detail','Ver búsqueda',item.searchId)}
+   ${data.bookingEnabled && ['requested','scheduled'].includes(item.status) ? button('booking-link',shared ? 'Renovar enlace de reserva' : 'Crear enlace de reserva',id) : ''}
+   ${shared ? button('revoke-link','Revocar enlace',id) : ''}
+   ${['requested','scheduled'].includes(item.status) ? button('schedule-form',item.status === 'scheduled' ? 'Reagendar visita' : 'Agendar visita',id,'primary') + button('cancel-visit','Cancelar visita',id) : ''}
+   ${item.status === 'scheduled' && new Date(item.scheduledFor) <= new Date() ? button('outcome-form','Registrar resultado',id) : ''}</div>`);
+}
+
+const formCollections = {
+  social:'social',
+  contact:'contacts','contact-note':'contacts',search:'searches',listing:'listings',schedule:'visits',outcome:'visits',
+  qualify:'searches',assign:'cases',reply:'cases',note:'searches',interest:'searches',preference:'searches'
+};
+function showForm(kind, id, contactId) {
+  if (kind === 'search' && !id && !data.contacts.length) {
+    notify('Crea un contacto para registrar su búsqueda.');
+    return showForm('contact');
+  }
+  if ((kind === 'visit' || kind === 'interest') && !data.listings.length) {
+    return notify('Registra una ficha antes de continuar.',true);
+  }
+  if (kind === 'visit' && !data.searches.some((item) => item.state === 'active')) {
+    return notify('Registra una búsqueda activa antes de solicitar una visita.',true);
+  }
+  const current = kind === 'availability' ? data.availability.find((item) => item.owner === id) ?? {owner:id}
+    : kind === 'rules' ? data.rules : id && formCollections[kind] ? find(formCollections[kind],id) : undefined;
+  const [name,type,controls,parse] = formSpec(kind,{ data,contactId,contactName,searchName,searchId:kind === 'visit' ? id : undefined },current);
+  const commandId = crypto.randomUUID();
+  dialogAction = (form) => {
+    const input = parse(new FormData(form));
+    // Las altas conservan el identificador de entidad después de una respuesta incierta.
+    if (input.expectedVersion === 0 && !current && ['contact','search','listing','visit'].includes(kind)) {
+      if (input.id) input.id = commandId;
+      if (input.conversationId) input.conversationId = commandId;
+    }
+    return { type, input, commandId };
+  };
+  dialog(name,`<form id="edit-form"><div class="form-grid">${controls.join('')}</div>
+    <div class="actions"><button class="button primary">Guardar</button></div><p class="feedback" role="alert"></p></form>`);
+  if (kind === 'social') $('#edit-form').afterSave = () => socialDetail(id);
+  if (kind === 'contact' && !current) $('#edit-form').afterSave = () => {
+    $('#dialog').close();
+    location.hash = contactHref(commandId);
+  };
+}
+
+async function save(command, after) {
+  const boardScroll = $('.board')?.scrollLeft;
+  await api('/api/commands',command);
+  preview = undefined;
+  await load();
+  if (view === 'mensajes' && $('.board')) {
+    updateResults();
+    if (boardScroll !== undefined && $('.board')) $('.board').scrollLeft = boardScroll;
+  } else render();
+  if (after) await after();
+  else if ($('#dialog').open) $('#dialog').close();
+  notify('Cambios guardados.');
+}
+
+function confirmAction(title,text,type,input,after,submit) {
+  const commandId = crypto.randomUUID();
+  dialogAction = () => ({ type, input, commandId });
+  dialog(title,`<form id="edit-form"><p>${e(text)}</p><div class="actions"><button class="button primary">Confirmar</button></div><p class="feedback" role="alert"></p></form>`);
+  $('#edit-form').afterSave = after;
+  $('#edit-form').runAction = submit;
+}
+
+function chooseStage(id) {
+  const thread = getThread(id);
+  if (!thread || !allowedStages(thread).length) return;
+  dialog(`Mover a ${threadName(thread)}`,`
+    <p>Etapa actual · ${e(stageLabel(thread))}</p>
+    <div class="actions">${stages.filter(([stage]) => allowedStages(thread).includes(stage))
+      .map(([stage,label]) => button('move-stage',label,`${id}:${stage}`)).join('')}</div>`);
+}
+
+let boardSaving = false;
+async function moveStage(id, stage, expectedVersion, after) {
+  const thread = getThread(id);
+  if (!thread || boardSaving) return;
+  if (expectedVersion !== undefined && expectedVersion !== thread.version) return notify(message(new ApiError(409,'version_conflict')),true);
+  if (!allowedStages(thread).includes(stage)) return notify(message(new ApiError(409,'invalid_board_transition')),true);
+  const input = { threadId:id, expectedVersion:thread.version, stage };
+  const type = 'conversation.move';
+  if (stage === 'pending') {
+    const commandId = crypto.randomUUID();
+    dialog('Asignar a un asesor',`<form id="edit-form"><div class="form-grid">
+      ${control('owner','Asesor',session.operator,{required:true,items:data.advisors})}
+      </div><div class="actions"><button class="button primary">Asignar</button></div><p class="feedback" role="alert"></p></form>`);
+    dialogAction = (form) => ({ type, commandId, input:{ ...input, owner:new FormData(form).get('owner') } });
+    $('#edit-form').afterSave = after;
+    return;
+  }
+  if (stage === 'assigned') {
+    return confirmAction('Confirmar turno','Confirma que revisaste el turno en la bandeja del canal y que la automatización está en pausa si estaba activa.',type,input,after);
+  }
+  if (stage === 'resolved') return confirmAction('Resolver conversación','Confirma que la conversación ya quedó atendida.',type,input,after);
+  boardSaving = true;
+  try { await save({ commandId:crypto.randomUUID(), type, input }, after); }
+  catch (error) {
+    if (error.status === 409) { await load(); if (view === 'mensajes') updateResults(); }
+    throw error;
+  } finally { boardSaving = false; }
+}
+
+let boardDrag;
+let boardClickAfterDrag;
+const laneAt = (x,y) => document.elementFromPoint(x,y)?.closest('[data-stage]');
+
+function paintBoardDrag(drag) {
+  const lane = laneAt(drag.x,drag.y);
+  drag.board.querySelectorAll('.drop-target').forEach((column) => column.classList.remove('drop-target'));
+  if (lane && drag.stages.includes(lane.dataset.stage)) lane.classList.add('drop-target');
+  drag.ghost.style.transform = `translate(${drag.x + 12}px,${drag.y + 12}px)`;
+}
+
+function scrollBoardDrag() {
+  const drag = boardDrag;
+  if (!drag?.ghost) return;
+  const { left,right,top,bottom } = drag.board.getBoundingClientRect();
+  if (drag.y >= top && drag.y <= bottom && drag.x >= left && drag.x <= right) {
+    const speed = drag.x < left + 40 ? -12 : drag.x > right - 40 ? 12 : 0;
+    if (speed) {
+      drag.board.scrollLeft += speed;
+      paintBoardDrag(drag);
+    }
+  }
+  drag.frame = requestAnimationFrame(scrollBoardDrag);
+}
+
+const boardView = $('#view');
+boardView.addEventListener('pointerdown',(event) => {
+  if (boardDrag) return;
+  boardClickAfterDrag = undefined;
+  const grip = event.target.closest('.board-grip');
+  if (!grip || !event.isPrimary || event.button !== 0 || boardSaving) return;
+  const thread = getThread(grip.dataset.id);
+  grip.setPointerCapture(event.pointerId);
+  boardDrag = { grip, pointer:event.pointerId, thread, stages:allowedStages(thread),
+    board:grip.closest('.board'), card:grip.closest('.conversation-card'), startX:event.clientX, startY:event.clientY };
+});
+boardView.addEventListener('pointermove',(event) => {
+  const drag = boardDrag;
+  if (drag?.pointer !== event.pointerId) return;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  if (!drag.ghost) {
+    if (Math.hypot(drag.x-drag.startX,drag.y-drag.startY) < 7) return;
+    drag.ghost = document.createElement('div');
+    drag.ghost.className = 'board-ghost';
+    drag.ghost.textContent = threadName(drag.thread);
+    drag.ghost.setAttribute('aria-hidden','true');
+    document.body.append(drag.ghost);
+    drag.card.classList.add('dragging');
+    drag.board.classList.add('board-dragging');
+    drag.board.querySelectorAll('[data-stage]').forEach((lane) => {
+      if (drag.stages.includes(lane.dataset.stage)) lane.classList.add('drop-available');
+    });
+    drag.frame = requestAnimationFrame(scrollBoardDrag);
+  }
+  paintBoardDrag(drag);
+});
+
+function finishBoardDrag(event) {
+  const drag = boardDrag;
+  if (drag?.pointer !== event.pointerId) return;
+  boardDrag = undefined;
+  if (!drag.ghost) return;
+  boardClickAfterDrag = drag.grip;
+  const stage = event.type === 'pointerup' ? laneAt(event.clientX,event.clientY)?.dataset.stage : undefined;
+  cancelAnimationFrame(drag.frame);
+  drag.ghost.remove();
+  drag.card.classList.remove('dragging');
+  drag.board.classList.remove('board-dragging');
+  drag.board.querySelectorAll('[data-stage]').forEach((lane) => lane.classList.remove('drop-available','drop-target'));
+  if (stage && drag.stages.includes(stage)) void safely(moveStage)(drag.thread.id,stage,drag.thread.version);
+}
+for (const event of ['pointerup','pointercancel','lostpointercapture']) boardView.addEventListener(event,finishBoardDrag);
+boardView.addEventListener('click',(event) => {
+  if (event.detail && event.target.closest('.board-grip') === boardClickAfterDrag) event.stopPropagation();
+  boardClickAfterDrag = undefined;
+},true);
+
+async function refreshBoard(force = false) {
+  if (view !== 'mensajes' || !data || boardDrag || boardSaving) return;
+  const previous = data;
+  const snapshot = await api('/api/snapshot');
+  if (view !== 'mensajes' || previous !== data || boardDrag || boardSaving || $('#dialog').open) return;
+  data = snapshot;
+  if (force || JSON.stringify(boardThreads(previous)) !== JSON.stringify(boardThreads(snapshot))) {
+    const focused = $('#view').contains(document.activeElement) && document.activeElement.dataset;
+    const focusId = document.activeElement.id;
+    const selector = focused?.id ? `[data-action="${CSS.escape(focused.action)}"][data-id="${CSS.escape(focused.id)}"]` : undefined;
+    updateResults({ selector });
+    if (focusId && document.activeElement === document.body) document.getElementById(focusId)?.focus({preventScroll:true});
+  }
+}
+setInterval(() => {
+  if (!document.hidden && !$('#dialog').open) void refreshBoard().catch(() => {});
+},15000);
+
+if ('BroadcastChannel' in window) {
+  const simulationUpdates = new BroadcastChannel('suelo-crm-simulation');
+  simulationUpdates.addEventListener('message', () => {
+    if (!session?.demo || session.role === 'analyst' || $('#dialog').open || boardDrag || boardSaving) return;
+    void refreshRoute().catch(() => {});
+  });
+}
+
+const actions = {
+  'reset-filters': () => {
+    listState().filters = {};
+    $('#view').innerHTML = filters();
+    $('#filter-text').focus();
+  },
+  'sort-grid': (id) => {
+    const preferences = listState();
+    preferences.direction = preferences.sort === id && preferences.direction === 'ascending' ? 'descending' : 'ascending';
+    preferences.sort = id;
+    updateResults({selector:`[data-action="sort-grid"][data-id="${id}"]`});
+  },
+  'refresh-inbox': async () => {
+    await refreshBoard(true);
+    if (view === 'mensajes') notify('Conversaciones actualizadas.');
+  },
+  'close': () => $('#dialog').close(),
+  'booking-link': (id) => {
+    const visit = find('visits',id);
+    const advisors = data.advisors.filter((owner) => (!visit.owner || owner === visit.owner)
+      && (session.role === 'admin' || owner === session.operator));
+    if (!advisors.length) return notify('Solo el asesor asignado o un administrador puede compartir esta visita.',true);
+    dialog('Enlace de reserva',`<form id="edit-form" class="stack">
+      <p class="muted">Comparte el enlace solo con el cliente. Generar otro enlace revoca el anterior.</p>
+      ${control('owner','Asesor',visit.owner ?? session.operator,{items:advisors,required:true})}
+      <div class="actions"><button class="button primary">Generar enlace</button></div><p class="feedback" role="alert"></p></form>`);
+    $('#edit-form').runAction = async () => {
+      const owner = new FormData($('#edit-form')).get('owner');
+      const result = await api('/api/agenda/link',{visitId:id,owner});
+      await load(); render();
+      dialog('Compartir enlace',`${control('booking-url','Enlace privado',result.url,{max:500,full:true})}
+        <div class="actions"><button class="button secondary" type="button" data-action="copy-link">Copiar enlace</button></div>
+        <p id="copy-result" class="muted" role="status">Vence el ${e(timeLabel(result.expiresAt))}.</p>`);
+      $('#dialog [name=booking-url]').readOnly = true;
+    };
+  },
+  'copy-link': async () => {
+    const field = $('#dialog [name=booking-url]');
+    try { await navigator.clipboard.writeText(field.value); $('#copy-result').textContent='Enlace copiado.'; }
+    catch { field.select(); $('#copy-result').textContent='Copia el enlace seleccionado.'; }
+  },
+  'revoke-link': (id) => confirmAction('Revocar enlace','El cliente necesitará un enlace nuevo para gestionar la reserva.',
+    undefined,undefined,undefined,async () => {
+      await api('/api/agenda/link',{visitId:id,revoke:true});
+      await load(); render(); visitDetail(id); notify('Enlace revocado.');
+    }),
+  'social-detail': (id) => socialDetail(id),
+  'older-social': (ref) => socialDetail(...ref.split(':')),
+  'choose-stage': chooseStage,
+  'move-stage': (ref) => moveStage(...ref.split(':')),
+  'board-assign': (id) => moveStage(id,'pending',undefined,() => socialDetail(id)),
+  'confirm-social': (id) => moveStage(id,'assigned',undefined,() => socialDetail(id)),
+  'search-detail': searchDetail, 'case-detail': caseDetail, 'visit-detail': visitDetail,
+  'open-intake': (id) => {
+    const searchId = crypto.randomUUID();
+    confirmAction('Registrar búsqueda','Asocia esta conversación a una búsqueda y colócala en la bandeja.',
+      'intake.open',{ conversationId:id,searchId },() => searchDetail(searchId));
+  },
+  prepare: async (id) => {
+    await api('/api/dispatch/prepare',{id});
+    await load(); render();
+    notify('Recordatorio preparado para revisión.');
+  },
+  'cancel-reminder': (id) => {
+    const item = find('outbox',id);
+    confirmAction('Retirar recordatorio','El recordatorio se retirará de la cola de envío.',
+    undefined,undefined,undefined,async () => {
+      await api('/api/dispatch/cancel',{id,version:item.version});
+      await load(); render(); $('#dialog').close();
+      notify('Recordatorio retirado.');
+    });
+  },
+  'send-reminder': (id) => {
+    const item = find('outbox',id);
+    confirmAction('Enviar recordatorio por WhatsApp',`Visita del ${timeLabel(item.scheduledFor)}. Confirma el envío al contacto verificado de esta búsqueda.`,
+      undefined,undefined,undefined,async () => {
+        const { status } = await api('/api/dispatch/send',{id,version:item.version});
+        await load(); render(); $('#dialog').close();
+        notify(dispatchLabels[status],status !== 'accepted');
+      });
+  },
+  'contact-search': (id) => showForm('search',undefined,id),
+  'queue': (id) => confirmAction('Enviar a la bandeja','El caso quedará disponible para asignación.','case.transition',
+    { searchId:id,expectedVersion:0,status:'queued' },() => searchDetail(id)),
+  activity: (id) => confirmAction('Registrar actividad','El seguimiento por inactividad se recalculará.',
+    'activity.record',{ searchId:id },() => searchDetail(id)),
+  resolve: (id) => caseChange(id,'resolved'),
+  requeue: (id) => caseChange(id,'queued'),
+  'cancel-visit': (id) => {
+    const item = find('visits',id);
+    confirmAction('Cancelar visita','Se retirarán los recordatorios pendientes al evaluar.','visit.transition',
+      { ...visitBase(item),status:'cancelled' },() => visitDetail(id));
+  },
+  simulate: async () => { preview = await api('/api/automation/evaluate',{persist:false}); if (view === 'automatizaciones') render(); },
+  evaluate: async () => {
+    const result = await api('/api/automation/evaluate',{persist:true});
+    preview = undefined;
+    await load(); render();
+    notify(`${result.evaluated} decisiones evaluadas · ${result.changed} cambios registrados.`);
+  },
+  'clear-preview': () => { preview = undefined; render(); },
+  'copy-preset': async (id) => {
+    const preset = presets[Number(id)];
+    try { await navigator.clipboard.writeText(preset.text); notify('Respuesta copiada.'); }
+    catch { dialog('Copiar respuesta',control('preset','Texto',preset.text,{type:'textarea',max:1000,full:true})); }
+  },
+  'download-report': () => {
+    const csv = ['Indicador,Total', ...metrics.map(([key,label]) => `${label},${report[key]}`)].join('\r\n');
+    const blob = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = blob;
+    link.download = `suelo-crm-${reportRange.since}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(blob),1000);
+  }
+};
+function caseChange(id,status) {
+  const item = find('cases',id);
+  const thread = boardThreads().find((entry) => !entry.simulation && entry.caseId === id);
+  if (thread) return moveStage(thread.id,status,undefined,() => caseDetail(id));
+  confirmAction(status === 'resolved' ? 'Resolver caso' : 'Volver a la cola','Confirma el cambio de estado.','case.transition',
+    { searchId:item.searchId,expectedVersion:item.version ?? 0,status },() => caseDetail(id));
+}
+
+document.addEventListener('click',safely(async (event) => {
+  const el = event.target.closest('[data-action]');
+  if (!el) return;
+  const { action,id } = el.dataset;
+  if (Object.hasOwn(actions,action)) await actions[action](id);
+  else if (action.endsWith('-form')) showForm(action.slice(0,-5),id);
+}));
+
+document.addEventListener('submit',async (event) => {
+  const form = event.target;
+  if (!['login-form','edit-form','report-form'].includes(form.id)) return;
+  event.preventDefault();
+  const submit = form.querySelector('button:not([type=button])');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  const fields = new FormData(form);
+  const feedback = form.querySelector('.feedback');
+  if (feedback) feedback.textContent = '';
+  try {
+    if (form.id === 'login-form') {
+      await api('/api/login',{ token: fields.get('token'), ...(cloudDemo ? { email: fields.get('email') } : {}) });
+      form.reset();
+      await refreshRoute();
+    } else if (form.id === 'edit-form') {
+      if (form.runAction) await form.runAction();
+      else await save(dialogAction(form),form.afterSave);
+    } else {
+      const range = {since:fields.get('since'),until:fields.get('until')};
+      const params = new URLSearchParams({start:rangeStart(range.since),end:rangeStart(range.until)});
+      report = await api(`/api/report?${params}`);
+      reportRange = range;
+      if (view === 'reportes') render();
+    }
+  } catch (error) {
+    if (error.message === 'version_conflict') {
+      try { await load(); render(); } catch { /* conservar el formulario para recuperar los cambios */ }
+    }
+    if (feedback) feedback.textContent = message(error);
+    else notify(message(error),true);
+    if (error.status === 401 && form.id !== 'login-form') loginMode();
+  } finally { submit.disabled = false; }
+});
+
+$('#view').addEventListener('input',(event) => {
+  const { filter,column } = event.target.dataset;
+  if (filter && lists[view]) {
+    listState().filters[filter] = event.target.value;
+    updateResults();
+  } else if (column && lists[view]) {
+    listState().columns.set(column,event.target.checked);
+    updateResults({selector:`[data-column="${column}"]`});
+  }
+});
+$('#menu').addEventListener('click',() => {
+  $('#menu').setAttribute('aria-expanded',String($('#sidebar').classList.toggle('open')));
+});
+$('#logout').addEventListener('click',safely(async () => { await api('/api/logout',{}); loginMode(); }));
+
+async function refreshRoute() {
+  await load();
+  if (session.demo && session.role !== 'analyst' && new URLSearchParams(location.search).get('next') === 'pilot') {
+    location.replace(pilotPage);
+    return;
+  }
+  render();
+  if (view === 'respuestas' && !presets) {
+    presets = await api('/api/presets');
+    if (view === 'respuestas') render();
+  }
+}
+window.addEventListener('hashchange',safely(async () => {
+  $('#sidebar').classList.remove('open');
+  $('#menu').setAttribute('aria-expanded','false');
+  if (!data) return;
+  if ($('#dialog').open) $('#dialog').close();
+  notify('');
+  await refreshRoute();
+  window.scrollTo(0,0);
+  $('#main').focus({preventScroll:true});
+}));
+try { await refreshRoute(); }
+catch (error) {
+  loginMode();
+  if (error.status !== 401) $('#login-form .feedback').textContent = message(error);
+}

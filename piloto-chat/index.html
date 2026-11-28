@@ -1,22 +1,87 @@
 <!doctype html>
 <html lang="es">
 <head>
+  <meta name="suelo-supabase-url" content="https://hmvomtjoutfezsdcxyol.supabase.co">
+  <meta name="suelo-supabase-key" content="sb_publishable_qUpB091gQ8nRs-ynxC2Jsw_BbgFNyvK">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src https://hmvomtjoutfezsdcxyol.supabase.co; base-uri 'none'; form-action 'none'">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
+  <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="refresh" content="0;url=https://shapes-flavor-lines-valve.trycloudflare.com/piloto-chat/index.html">
   <title>Piloto conversacional · Suelo</title>
-  <link rel="stylesheet" href="piloto.css">
+  <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="piloto.css?v=crm-conversaciones">
+  <script type="module" src="piloto.mjs?v=misma-pestana"></script>
 </head>
 <body>
   <main class="shell">
-    <a class="brand" href="../index.html#comunicaciones"><img src="../assets/suelo.svg" alt="Suelo"></a>
+    <header class="site-header">
+      <a class="brand" href="../crm/index.html#mensajes"><img src="../assets/suelo.svg" alt="Suelo"></a>
+      <div class="header-actions">
+        <button type="button" id="open-crm" class="open-crm" disabled>CRM · Conversaciones</button>
+        <button type="button" id="reset" class="reset" disabled>Reiniciar prueba</button>
+      </div>
+    </header>
     <div class="intro">
-      <h1>Piloto conversacional de Suelo</h1>
-      <p>Usa tu acceso de prueba para guardar las conversaciones en el CRM.</p>
+      <h1>Piloto conversacional</h1>
+      <p>Prueba cómo Suelo responde en cada canal con datos ficticios.</p>
     </div>
-    <a href="https://shapes-flavor-lines-valve.trycloudflare.com/piloto-chat/index.html">Abrir el piloto conectado</a>
+    <nav class="channel-tabs" aria-label="Canal de la simulación" role="tablist">
+      <button id="tab-app" type="button" role="tab" aria-selected="true" aria-controls="channel-panel" data-channel="app">In App</button>
+      <button id="tab-whatsapp" type="button" role="tab" aria-selected="false" aria-controls="channel-panel" data-channel="whatsapp" tabindex="-1">WhatsApp</button>
+      <button id="tab-social" type="button" role="tab" aria-selected="false" aria-controls="channel-panel" data-channel="social" tabindex="-1">RRSS</button>
+    </nav>
+    <div class="layout" id="channel-panel" role="tabpanel" aria-labelledby="tab-app" data-channel="app">
+      <section class="panel chat" aria-labelledby="chat-heading">
+        <header class="chat-header">
+          <div class="avatar chat-monogram" aria-hidden="true">S</div>
+          <div class="avatar social-avatar" aria-hidden="true"><img src="../assets/suelo.svg" alt=""></div>
+          <div><h2 id="chat-heading">Asistente de Suelo</h2><span id="status">Cargando asistente…</span></div>
+          <span id="channel-name" class="channel-name">In App</span>
+        </header>
+        <div id="transcript" role="log" aria-label="Conversación" tabindex="0"></div>
+        <template id="social-profile">
+          <div class="dm-profile">
+            <span class="avatar dm-avatar" aria-hidden="true"><img src="../assets/suelo.svg" alt=""></span>
+            <strong>Suelo</strong>
+            <span class="dm-username">@suelo.casa</span>
+            <span>Encuentra inmuebles en venta y alquiler en Venezuela.</span>
+            <a class="dm-profile-link" href="https://www.instagram.com/suelo.casa/" target="_blank" rel="noopener noreferrer">Ver perfil <span aria-hidden="true">↗</span></a>
+          </div>
+        </template>
+        <div id="properties" aria-label="Opciones inmobiliarias" hidden></div>
+        <div id="choices" aria-label="Opciones del asistente"></div>
+        <div id="team" hidden>
+          <strong>Traspaso simulado</strong>
+          <p id="team-context"></p>
+          <button type="button" id="close-case">Cerrar caso y volver al menú</button>
+        </div>
+        <form id="composer" autocomplete="off">
+          <label class="visually-hidden" for="message">Tu mensaje</label>
+          <input id="message" placeholder="Escribe tu mensaje…" maxlength="500" required disabled>
+          <button type="submit" id="send" aria-label="Enviar" disabled><span class="send-text">Enviar</span><span class="send-symbol" aria-hidden="true"></span></button>
+        </form>
+        <p id="crm-feedback" class="crm-feedback" role="alert" hidden></p>
+        <button type="button" id="retry-crm" hidden>Reintentar turno</button>
+        <noscript><p>Activa JavaScript para cargar el asistente de prueba.</p></noscript>
+      </section>
+      <aside class="side">
+        <section class="panel inspect channel-guide">
+          <h2 id="guide-title">Dentro de Suelo</h2>
+          <p id="guide-detail">Afina tu búsqueda y compara inmuebles con criterios confirmados.</p>
+        </section>
+        <section class="panel inspect">
+          <h2>Escenarios de prueba</h2>
+          <p>Elige un ejemplo y envíalo en el chat.</p>
+          <div id="examples"></div>
+        </section>
+        <section class="panel inspect">
+          <h2>Registro de la consulta</h2>
+          <p id="summary-status">Aún no hay una consulta.</p>
+          <dl id="summary" hidden></dl>
+        </section>
+      </aside>
+    </div>
   </main>
 </body>
 </html>
