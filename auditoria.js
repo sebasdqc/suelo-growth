@@ -1,6 +1,6 @@
 const sidebar = document.querySelector('#audit-sidebar');
 const menu = document.querySelector('#audit-menu');
-const navLinks = [...sidebar.querySelectorAll('nav a')];
+const navLinks = [...sidebar.querySelectorAll('.nav-group a')];
 const checklist = [...document.querySelectorAll('.audit-checklist input')];
 const progress = document.querySelector('#checklist-progress');
 const growth = window.SueloGrowthStore;
