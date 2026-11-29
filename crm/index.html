@@ -9,26 +9,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Suelo CRM</title>
   <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="crm.css">
+  <link rel="stylesheet" href="crm.css?v=login-layout">
   <link rel="stylesheet" href="../suite-switcher.css">
   <script type="module" src="crm.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Ir al contenido</a>
   <section id="login" class="login" hidden>
-    <form id="login-form" class="card">
-      <img src="../assets/suelo.svg" alt="Suelo" width="82" height="48">
+    <div class="login-layout">
       <nav class="suite-switcher" aria-label="Módulos de Suelo">
         <a href="../index.html">Panel</a>
         <a href="../piloto-chat/index.html">Piloto</a>
         <a href="#mensajes" aria-current="page">CRM</a>
       </nav>
-      <h1>Acceder al CRM</h1>
-      <label id="crm-login-email" hidden>Correo<input name="email" type="email" maxlength="254" autocomplete="username"></label>
-      <label>Clave de acceso<input name="token" type="password" maxlength="256" required autocomplete="current-password"></label>
-      <button class="button primary">Entrar</button>
-      <p class="feedback" role="alert"></p>
-    </form>
+      <form id="login-form" class="card">
+        <img src="../assets/suelo.svg" alt="Suelo" width="82" height="48">
+        <h1>Acceder al CRM</h1>
+        <label id="crm-login-email" hidden>Correo<input name="email" type="email" maxlength="254" autocomplete="username"></label>
+        <label>Clave de acceso<input name="token" type="password" maxlength="256" required autocomplete="current-password"></label>
+        <button class="button primary">Entrar</button>
+        <p class="feedback" role="alert"></p>
+      </form>
+    </div>
   </section>
   <div id="shell" hidden>
     <aside class="sidebar" id="sidebar">
