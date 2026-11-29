@@ -1,4 +1,4 @@
-import { escape as e, personName, timeLabel, title } from './forms.js';
+import { escape as e, personName, timeLabel, title } from './forms.js?v=a6614852d8';
 
 const sections = [
   ['resumen','Resumen'], ['busquedas','Búsquedas'], ['conversaciones','Conversaciones'],

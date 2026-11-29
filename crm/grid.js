@@ -1,4 +1,4 @@
-import { escape as e } from './forms.js';
+import { escape as e } from './forms.js?v=a6614852d8';
 
 const collator = new Intl.Collator('es-VE', { numeric:true,sensitivity:'base' });
 

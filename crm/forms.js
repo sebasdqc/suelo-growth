@@ -11,7 +11,7 @@ const labels = {
   buyer: 'Compra', tenant: 'Alquiler', owner: 'Propietario', agent: 'Agente', agency: 'Inmobiliaria',
   unknown: 'Origen desconocido', direct: 'Directo', organic: 'Orgánico', meta_ads: 'Meta Ads', google_ads: 'Google Ads',
   referral: 'Referencia', manychat_ad_reference: 'Anuncio por Manychat',
-  new: 'Nuevo', queued: 'Sin asignar', assigned: 'Asignado', resolved: 'Resuelto',
+  new: 'Nueva', queued: 'En cola', pending: 'Asignada', assigned: 'En atención', resolved: 'Resuelta',
   granted: 'Autorizado', revoked: 'Dado de baja', listing_alerts: 'Avisos de inmuebles',
   visit_reminders: 'Recordatorios de visita', all_marketing: 'Todos los avisos comerciales', all_contact: 'Todos los avisos de este canal',
   assignment: 'Caso sin responsable', inactivity: 'Seguimiento por inactividad', reminder: 'Recordatorio de visita',
@@ -31,9 +31,42 @@ export const personName = (id) => !id ? undefined
   : Object.hasOwn(people,id) ? people[id] : accountId.test(id) ? `Asesor ${id.slice(0,4).toUpperCase()}` : id;
 export const advisorItems = (ids) => ids.map((id) => [id, personName(id)]);
 
+// Error de validación asociado a un campo del formulario.
+export class FieldError extends Error {
+  constructor(field, message) { super(message); this.field = field; }
+}
+
+const fold = (value) => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+// Convierte «Los Palos Grandes» en el código que guarda el CRM: «los-palos-grandes».
+export const slug = (value) => fold(value).toLowerCase().trim().replace(/[^a-z0-9._:]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
+export const humanCode = (code) => code ? String(code).replaceAll('-', ' ').replace(/^./, (initial) => initial.toUpperCase()) : '';
+
+// Acepta 150000, 150.000, 150,000, 1.500,50 o 1,500.50 y devuelve «150000» o «1500.50».
+export function normalizeAmount(raw, field) {
+  const text = String(raw ?? '').replace(/[\s$]|usd|bs\.?|ves|eur|€/gi, '');
+  if (!text) return undefined;
+  let digits = text;
+  const lastDot = text.lastIndexOf('.');
+  const lastComma = text.lastIndexOf(',');
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimal = lastDot > lastComma ? '.' : ',';
+    const thousands = decimal === '.' ? ',' : '.';
+    digits = text.replaceAll(thousands, '').replace(decimal, '.');
+  } else if (lastComma >= 0 || lastDot >= 0) {
+    const mark = lastComma >= 0 ? ',' : '.';
+    const parts = text.split(mark);
+    const decimals = parts.at(-1);
+    digits = parts.length === 2 && decimals.length > 0 && decimals.length <= 2
+      ? parts[0] + '.' + decimals : parts.join('');
+  }
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(digits)) throw new FieldError(field, 'Escribe un importe, por ejemplo 150.000 o 650,50.');
+  return digits.replace(/^0+(?=\d)/, '');
+}
+
 export function control(name, text, value, options = {}) {
-  const { required = false, type = 'text', items, max = 120, full = false, placeholder = '', min } = options;
-  const attrs = `name="${escape(name)}" aria-label="${escape(text)}" ${required ? 'required' : ''}`;
+  const { required = false, type = 'text', items, max = 120, full = false, placeholder = '', min, list, hint } = options;
+  if (type === 'hidden') return `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`;
+  const attrs = `name="${escape(name)}" aria-label="${escape(text)}" ${required ? 'required' : ''} ${list ? `list="${escape(list)}"` : ''} ${hint ? `aria-describedby="hint-${escape(name)}"` : ''}`;
   let field;
   if (items) field = `<select ${attrs}>${required ? '' : '<option value="">Selecciona</option>'}${items.map((item) => {
     const [key, label] = Array.isArray(item) ? item : [item, title(item)];
@@ -42,7 +75,7 @@ export function control(name, text, value, options = {}) {
   else if (type === 'textarea') field = `<textarea ${attrs} maxlength="${max}">${escape(value)}</textarea>`;
   else if (type === 'checkbox') field = `<input ${attrs} type="checkbox" ${value ? 'checked' : ''}>`;
   else field = `<input ${attrs} type="${type}" value="${escape(value)}" maxlength="${max}" placeholder="${escape(placeholder)}" ${min === undefined ? '' : `min="${min}"`}>`;
-  return `<label class="${full ? 'full' : ''}${type === 'checkbox' ? ' checkbox' : ''}">${escape(text)}${field}</label>`;
+  return `<label class="${full ? 'full' : ''}${type === 'checkbox' ? ' checkbox' : ''}" data-field="${escape(name)}">${escape(text)}${field}${hint ? `<small class="field-hint" id="hint-${escape(name)}">${escape(hint)}</small>` : ''}</label>`;
 }
 
 function value(data, key) {
@@ -55,8 +88,16 @@ function read(data, keys) {
 
 function pick(data, keys) {
   const raw = read(data, keys);
-  if (raw.requirements) raw.requirements = raw.requirements.split(',').map((item) => item.trim()).filter(Boolean);
-  return raw;
+  for (const key of ['zone', 'propertyType']) if (raw[key]) raw[key] = slug(raw[key]) || undefined;
+  if (raw.currency) raw.currency = raw.currency.toUpperCase();
+  for (const key of ['budgetMin', 'budgetMax', 'price']) if (raw[key] !== undefined) raw[key] = normalizeAmount(raw[key], key);
+  if (raw.requirements) raw.requirements = [...new Set(raw.requirements.split(',').map(slug).filter(Boolean))];
+  if (raw.operation === 'compra' && raw.period && raw.period !== 'total') throw new FieldError('period', 'Para compra, el período es Total.');
+  if (raw.operation === 'alquiler' && raw.period === 'total') throw new FieldError('period', 'Para alquiler, elige Mensual o Diario.');
+  if (raw.budgetMin && raw.budgetMax && Number(raw.budgetMin) > Number(raw.budgetMax)) {
+    throw new FieldError('budgetMax', 'El máximo debe ser mayor o igual que el mínimo.');
+  }
+  return Object.fromEntries(Object.entries(raw).filter(([, val]) => val !== undefined));
 }
 
 const caracas = new Intl.DateTimeFormat('sv-SE', {
@@ -77,17 +118,28 @@ const required = { required: true };
 const contactRoles = ['buyer','tenant','owner','agent','agency'];
 const contactChannels = ['whatsapp','instagram','messenger',['phone','Teléfono'],['email','Correo']];
 const select = (items) => ({ required: true, items });
-const codes = { placeholder: 'Ej. los-palos-grandes' };
 const options = (data, label) => data.map((item) => [item.id, label(item)]);
+const currencies = [['USD', 'Dólares (USD)'], ['VES', 'Bolívares (VES)'], ['EUR', 'Euros (EUR)']];
 
-function propertyControls(data, isListing) {
+// Sugerencias a partir de las zonas y tipos ya registrados en fichas y búsquedas.
+function suggestions(data) {
+  const values = (key) => [...new Set([...data.listings.map((item) => item[key]),
+    ...data.searches.map((item) => item.criteria?.[key])].filter(Boolean))].sort();
+  const list = (id, items) => `<datalist id="${id}">${items.map((code) => `<option value="${escape(humanCode(code))}"></option>`).join('')}</datalist>`;
+  return list('zone-options', values('zone')) + list('type-options', [...new Set([...values('propertyType'), 'apartamento', 'casa', 'local', 'oficina', 'terreno'])]);
+}
+
+function propertyControls(data, isListing, ctx) {
+  const operation = data.operation;
+  const period = data.period ?? (operation === 'compra' ? 'total' : operation === 'alquiler' ? 'mes' : undefined);
   return [
-    control('operation', 'Operación', data.operation, { items: ['alquiler', 'compra'], required: isListing }),
-    control('zone', 'Zona', data.zone, { ...codes, required: isListing }),
-    control('propertyType', 'Tipo de inmueble', data.propertyType, { ...codes, placeholder: 'Ej. apartamento', required: isListing }),
-    control('currency', 'Moneda', data.currency, { placeholder: 'USD', max: 3, required: isListing }),
-    control('period', 'Período', data.period, { items: ['mes', 'dia', 'total'], required: isListing }),
-    control('requirements', 'Requisitos, separados por comas', data.requirements?.join(', '), { max: 300 })
+    control('operation', 'Operación', operation, { items: ['alquiler', 'compra'], required: isListing }),
+    control('zone', 'Zona', humanCode(data.zone), { required: isListing, list: 'zone-options', placeholder: 'Ej. Los Palos Grandes' }),
+    control('propertyType', 'Tipo de inmueble', humanCode(data.propertyType), { required: isListing, list: 'type-options', placeholder: 'Ej. Apartamento' }),
+    control('currency', 'Moneda', data.currency ?? 'USD', { items: currencies, required: isListing }),
+    control('period', 'Período', period, { items: ['mes', 'dia', 'total'], required: isListing, hint: 'Compra: Total. Alquiler: Mensual o Diario.' }),
+    control('requirements', 'Requisitos, separados por comas', data.requirements?.map(humanCode).join(', '), { max: 300, placeholder: 'Ej. Estacionamiento, Mascotas' }),
+    suggestions(ctx.data)
   ];
 }
 
@@ -145,12 +197,12 @@ const specs = {
       ...(current.id ? [] : [
         control('contactId', 'Contacto', ctx.contactId, { ...select(options(ctx.data.contacts, ctx.contactName)) }),
         control('channel', 'Canal', 'manual', select(['manual','instagram','messenger','whatsapp'])),
-        control('account', 'Cuenta del canal', 'local', required)
+        control('account', 'Cuenta del canal', 'local', { type: 'hidden' })
       ]),
       control('status', 'Estado', current.state ?? 'active', select(['active','paused','closed'])),
-      ...propertyControls(current.criteria ?? {}, false),
-      control('budgetMin', 'Presupuesto mínimo', current.criteria?.budgetMin),
-      control('budgetMax', 'Presupuesto máximo', current.criteria?.budgetMax),
+      ...propertyControls(current.criteria ?? {}, false, ctx),
+      control('budgetMin', 'Presupuesto mínimo', current.criteria?.budgetMin, { placeholder: 'Ej. 100.000' }),
+      control('budgetMax', 'Presupuesto máximo', current.criteria?.budgetMax, { placeholder: 'Ej. 150.000' }),
       control('source', 'Registrar origen (opcional)', undefined, { items: ['unknown','direct','organic','meta_ads','google_ads','referral'] }),
       control('sourceRef', 'Referencia de origen', undefined, { placeholder: 'ID de anuncio o referencia' })
     ], (data) => ({
@@ -164,13 +216,13 @@ const specs = {
   listing(ctx, current = {}) {
     return [current.id ? 'Editar ficha' : 'Nueva ficha', 'listing.save', [
       control('propertyId', 'Referencia del inmueble', current.propertyId, required),
-      control('price', 'Precio', current.price, { ...required, placeholder: '650.00' }),
-      ...propertyControls(current, true),
+      control('price', 'Precio', current.price, { ...required, placeholder: 'Ej. 650 o 120.000' }),
+      ...propertyControls(current, true, ctx),
       control('status', 'Disponibilidad', current.status ?? 'unverified', select(['unverified','available','withdrawn'])),
       control('verifiedUntil', 'Vigencia hasta · Caracas', localTime(current.verifiedUntil), { ...required, type: 'datetime-local' })
     ], (data) => ({
       id: current.id ?? crypto.randomUUID(), expectedVersion: current.version ?? 0,
-      snapshot: { ...pick(data, [...fields, 'propertyId','price','status']), verifiedUntil: fromLocal(value(data, 'verifiedUntil')) }
+      snapshot: { ...pick(data, [...fields, 'price','status']), propertyId: value(data, 'propertyId'), verifiedUntil: fromLocal(value(data, 'verifiedUntil')) }
     })];
   },
   visit(ctx, current = {}) {

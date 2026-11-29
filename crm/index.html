@@ -9,9 +9,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Suelo CRM</title>
   <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="crm.css?v=nombres-carga">
+  <link rel="stylesheet" href="crm.css?v=a6614852d8">
   <link rel="stylesheet" href="../suite-switcher.css">
-  <script type="module" src="crm.js"></script>
+  <script type="module" src="crm.js?v=a6614852d8"></script>
 </head>
 <body>
   <a class="skip" href="#main">Ir al contenido</a>
@@ -47,7 +47,7 @@
     </aside>
     <div class="frame">
       <header class="topbar">
-        <button id="menu" class="button secondary mobile-menu" type="button" aria-expanded="false" aria-controls="sidebar">Menú</button>
+        <button id="menu" class="button secondary mobile-menu" type="button" aria-expanded="false" aria-controls="sidebar"><span aria-hidden="true">☰</span> Menú</button>
         <div class="breadcrumb">CRM <span aria-hidden="true">›</span> <strong id="breadcrumb">Bandeja</strong></div>
         <div class="actions">
           <a id="back-to-pilot" class="button secondary" href="/piloto-chat/index.html" hidden>Volver al piloto</a>
@@ -59,11 +59,11 @@
           <div><h1 id="page-title"></h1><p id="page-desc"></p></div>
           <div id="actions" class="actions"></div>
         </div>
-        <p id="feedback" class="feedback" role="status" hidden></p>
         <div id="view"></div>
       </main>
     </div>
   </div>
+  <div id="toasts" class="toasts"></div>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div id="dialog-content"></div>
   </dialog>
