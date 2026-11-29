@@ -397,4 +397,6 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .open-crm { background: #2948cc; border-color: #2948cc; color: white; font-weight: 600; }
 .open-crm:hover:not(:disabled) { background: #203bb2; }
+.workflow-link { display: inline-flex; align-items: center; border: 1px solid var(--blue); border-radius: .7rem; padding: .55rem .75rem; text-decoration: none; background: #fff; color: var(--blue); font-weight: 600; }
+.workflow-link:hover { background: var(--tint); }
 .crm-feedback, #retry-crm { margin: 8px 14px 12px; }

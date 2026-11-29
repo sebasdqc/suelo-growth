@@ -37,7 +37,7 @@ export function inspectListingMessage(input) {
   return { ...inspected, listingRef: url ?? code };
 }
 
-const ZONES = [
+export const ZONES = [
   'caracas', 'chacao', 'valencia', 'baruta', 'altamira', 'el hatillo', 'sucre', 'maracaibo',
   'lecheria', 'margarita', 'maracay', 'barquisimeto', 'maturin', 'merida', 'los palos grandes',
   'el rosal', 'las mercedes', 'el parral', 'miranda', 'carabobo', 'distrito capital'
@@ -150,6 +150,62 @@ export function parseBudget(value, operation) {
   const budget = readBudget(value, operation);
   return budget?.unspecified || (budget?.currency && budget.period) ? budget : null;
 }
+
+// Zonas que Suelo puede atender hoy en el piloto y sugerencias cuando piden otra.
+export const SUGGESTED_ZONES = ['chacao', 'valencia', 'baruta'];
+export const titleCase = (value) => String(value).replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
+
+const zonePattern = new RegExp(`\\b(?:en|de|por|zona de) (${[...ZONES].sort((a, b) => b.length - a.length).join('|')})\\b`);
+const typePattern = /\b(apartamento|apto|casa|terreno|local|oficina|galpon)\b/;
+
+// Extrae criterios de búsqueda de un texto ya normalizado, sin preguntar nada.
+export function criteriaFromText(text) {
+  const values = {};
+  const type = text.match(typePattern);
+  const city = text.match(zonePattern);
+  const budget = mentionedBudget(text);
+  if (type) values.tipo = type[1] === 'apto' ? 'apartamento' : type[1];
+  if (city) values.zona = city[1];
+  if (budget) values.presupuesto = budget;
+  const timeline = text.match(/\b(?:este mes|este ano|el proximo mes|sin prisa|en [1-9][0-9]? (?:dias?|semanas?|mes(?:es)?))\b/)?.[0];
+  const usage = text.match(/\bpara (vivir|vivienda propia|inversion|negocio)\b/)?.[1];
+  const minArea = text.match(/\b(?:al menos|minimo) (\d{1,6})(?:\s*(?:m2|m²|metros cuadrados))/)?.[1];
+  if (timeline) values.plazo = timeline;
+  if (usage) values.uso = usage === 'vivir' ? 'para vivir' : usage;
+  if (minArea) values.superficieMinima = minArea;
+  for (const criterion of text.split(/[,;]|\by\b/)) {
+    const features = mentionedPropertyFeatures(criterion);
+    if (!features.length || /\bno\b|\bsin (?!muebles\b)/.test(criterion)) continue;
+    const key = /\b(si se puede|ideal|idealmente|preferiblemente)\b/.test(criterion) ? 'preferencias' : 'requisitos';
+    values[key] = [values[key], ...features].filter(Boolean).join(' y ');
+  }
+  return values;
+}
+
+export const operationFromText = (text) => /\b(?:alquil\w*|arrend\w*|rentar|renta)\b/.test(text) ? 'alquiler'
+  : /\b(?:compr\w*|adquirir)\b/.test(text) ? 'compra' : null;
+
+// Un lugar que no está en la lista de zonas cubiertas: devuelve el nombre solicitado o null.
+export function unknownPlace(value) {
+  const text = normalizeText(value).replace(/[.!?]+$/, '').replace(/^(?:en |zona de |por )/, '');
+  const parts = text.split(/, ?| y /).map((part) => part.trim()).filter(Boolean);
+  if (!parts.length || parts.length > 2 || parts.some((part) => ZONES.includes(part))) return null;
+  if (parts.some((part) => !/^[a-z]+(?: [a-z]+){0,2}$/.test(part) || part.length < 3 || part.length > 30)) return null;
+  const notPlace = /^(?:omitir|volver|menu|nada|no|si|ayuda|hola|equipo|alquiler|venta|compra|publicar|vender|comprar|alquilar|agente|aun no se|no se|por definir|cualquiera)$/;
+  return parts.some((part) => notPlace.test(part) || mentionedPropertyFeatures(part).length) ? null : parts.join(' y ');
+}
+
+// Un lugar mencionado dentro de una frase de búsqueda («apartamento en coro»).
+export function placeInSearch(text) {
+  const place = text.match(/\b(?:apartamento|apto|casa|terreno|local|oficina|galpon|inmueble|propiedad) (?:en|de|por) ([a-z]+(?: [a-z]+){0,2})/)?.[1];
+  const trimmed = place?.replace(/\b(?:para|con|que|y|hasta|desde|de|en)\b.*$/, '').trim();
+  if (!trimmed || /^(?:alquiler|venta|compra|zona|mi|el|la|un|una)\b/.test(trimmed)) return null;
+  return unknownPlace(trimmed);
+}
+
+// Variantes naturales de «soy agente», con género y sin exigir la frase exacta.
+const agentPhrase = /\bsoy (?:un |una )?(?:agente|corredor(?:a)?)\b(?! de (?!bienes raices|inmuebles|propiedades))|\b(?:agente|asesor(?:a)?|corredor(?:a)?) inmobiliari[oa]\b|\b(?:cartera|portafolio) de (?:inmuebles|propiedades|clientes)\b|\btengo (?:una )?cartera\b|\b(?:represento|trabajo (?:en|con|para)) (?:a )?(?:una |la |mi )?inmobiliaria\b/;
+export const agentIntent = (text) => agentPhrase.test(text);
 
 export function handoffFollowUp(text) {
   const { clean, normalized } = inspectText(text);

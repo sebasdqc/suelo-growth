@@ -1,4 +1,4 @@
-import { completeBudget, fieldValue, inspectListingMessage, inspectText, mentionedBudget, mentionedPropertyFeatures, normalizeText as normal, parseBudget, readBudget } from './entrada-conversacion.mjs';
+import { agentIntent, completeBudget, criteriaFromText, fieldValue, inspectListingMessage, inspectText, normalizeText as normal, parseBudget, readBudget, SUGGESTED_ZONES, titleCase, unknownPlace } from './entrada-conversacion.mjs';
 import { ALERTS_TEXT, REFINEMENTS, REJECTION_REASONS, currentPermission, recordActivity, recordPermission, searchProfile } from './perfil-growth.mjs';
 
 const APP_LINKS = [
@@ -52,14 +52,15 @@ function intent(text) {
     if (!realEstate) return null;
     return /\balquilar|en alquiler\b/.test(text) ? 'alquiler' : 'compra';
   }
-  if (/\b(agente inmobiliario|asesor inmobiliario|cartera de inmuebles|represento a una inmobiliaria)\b/.test(text)
-    || /^(?:soy agente|soy corredor)(?: y (?:quiero publicar mi cartera|(?:ya estoy registrado y )?(?:el portal no abre|no puedo entrar)))?[.!]?$/.test(text)) return 'agente';
+  if (agentIntent(text) || /^(?:soy agente|soy corredor)(?: y (?:quiero publicar mi cartera|(?:ya estoy registrado y )?(?:el portal no abre|no puedo entrar)))?[.!]?$/.test(text)) return 'agente';
   if (!realEstate) return null;
-  if (/\b(vender|vendo|venderlo)\b/.test(text)) return 'venta';
-  if (/\b(comprar|compro|compra)\b/.test(text)) return 'compra';
-  if (/\b(alquilar mi|publicar mi inmueble en alquiler|poner en alquiler)\b/.test(text)) return 'propietario_alquila';
-  if (/\b(busco alquilar|busco .+ en alquiler|quiero arrendar)\b/.test(text)) return 'alquiler';
+  if (/\b(vender|vendo|venderlo)\b/.test(text) || /\b(?:tengo|poseo)\b.*\b(?:en venta|a la venta)\b/.test(text)) return 'venta';
+  if (/\b(comprar|compro|compra|adquirir)\b/.test(text)) return 'compra';
+  if (/\b(?:alquilar|arrendar|rentar) (?:mi|el mio|la mia)\b|\bpublicar mi inmueble en alquiler\b|\bponer en alquiler\b|\b(?:tengo|poseo)\b.*\b(?:para|en) (?:alquilar|alquiler|arrendar|renta)\b/.test(text)) return 'propietario_alquila';
   if (/\b(publicar|publicacion)\b/.test(text)) return 'publicar';
+  if (/\b(?:busco|buscando|necesito|quiero|quisiera|me gustaria) (?:.+ )?(?:alquilar|alquiler|arrendar|rentar)\b|\b(?:alquilar|arrendar|rentar)\b/.test(text)) return 'alquiler';
+  // Quiere encontrar algo pero no dice si comprar o alquilar: se pregunta en el menú de búsqueda.
+  if (/\b(busco|buscando|necesito|quisiera|me interesa|me gustaria)\b/.test(text)) return 'buscar';
   return null;
 }
 
@@ -79,28 +80,7 @@ function generalAnswer(text) {
   return null;
 }
 
-function fromText(text) {
-  const values = {};
-  const type = text.match(/\b(apartamento|casa|terreno|local|oficina|galpon)\b/);
-  const city = text.match(/\b(?:en|de) (chacao|valencia|caracas|baruta|altamira)\b/);
-  const budget = mentionedBudget(text);
-  if (type) values.tipo = type[1];
-  if (city) values.zona = city[1];
-  if (budget) values.presupuesto = budget;
-  const timeline = text.match(/\b(?:este mes|este ano|el proximo mes|sin prisa|en [1-9][0-9]? (?:dias?|semanas?|mes(?:es)?))\b/)?.[0];
-  const usage = text.match(/\bpara (vivir|vivienda propia|inversion|negocio)\b/)?.[1];
-  const minArea = text.match(/\b(?:al menos|minimo) (\d{1,6})(?:\s*(?:m2|m²|metros cuadrados))/)?.[1];
-  if (timeline) values.plazo = timeline;
-  if (usage) values.uso = usage === 'vivir' ? 'para vivir' : usage;
-  if (minArea) values.superficieMinima = minArea;
-  for (const criterion of text.split(/[,;]|\by\b/)) {
-    const features = mentionedPropertyFeatures(criterion);
-    if (!features.length || /\bno\b|\bsin (?!muebles\b)/.test(criterion)) continue;
-    const key = /\b(si se puede|ideal|idealmente|preferiblemente)\b/.test(criterion) ? 'preferencias' : 'requisitos';
-    values[key] = [values[key], ...features].filter(Boolean).join(' y ');
-  }
-  return values;
-}
+const fromText = criteriaFromText;
 
 function begin(state, selection, text, id, now, earlier = '') {
   const role = ['compra', 'alquiler'].includes(selection) ? 'comprador'
@@ -187,6 +167,7 @@ function handoff(state, request, reason, id, now, note = '') {
     baja: 'Registré tu solicitud de dejar de recibir avisos para que la revise el equipo de prueba.',
     verificar_ficha: 'Dejé la consulta con Comercial. El equipo verificará la ficha y los datos pendientes.',
     retirar_publicacion: 'Dejé la solicitud con Oferta y Aliados. El equipo verificará la titularidad y los permisos antes de retirar la publicación.',
+    sin_cobertura: 'Dejé tu interés con Comercial para avisarte cuando tengamos opciones en esa zona.',
     reporte: 'Dejé un reporte prioritario con Operaciones. El equipo revisará el caso. Evita enviar comprobantes o datos bancarios por aquí.'
   };
   const text = messages[reason] ?? 'Dejé la consulta en la cola del equipo de prueba con el contexto que compartiste.';
@@ -194,6 +175,17 @@ function handoff(state, request, reason, id, now, note = '') {
     id, queue, reason, status: 'open', createdAt: now, details, note,
     ...(reason === 'reporte' ? { priority: 'high' } : {})
   });
+}
+
+function zoneOutOfCoverage(request, place, now) {
+  request.outOfCoverage = place;
+  recordActivity(request, 'zona_sin_cobertura', now, { zone: place, revision: request.revision });
+  const buyer = request.role === 'comprador';
+  return reply(`Todavía no tenemos cobertura en ${titleCase(place)}. Por ejemplo, puedes buscar en ${SUGGESTED_ZONES.map(titleCase).join(', ')}.`
+    + (buyer ? '\n\nElige una zona o deja tu interés y el equipo te avisa cuando haya opciones.' : '\n\nElige una zona o pide ayuda al equipo.'), [
+    ...SUGGESTED_ZONES.map((zone) => [`zona:${zone}`, titleCase(zone)]),
+    ...(buyer ? [['lista_espera', 'Avisarme cuando haya']] : [['equipo', 'Hablar con el equipo']])
+  ]);
 }
 
 function pendingPrompt(pending) {
@@ -539,9 +531,15 @@ export function converse(previous, event, { searchListings, makeId = () => globa
   if (state.step === 'capture') {
     const field = questionsFor(request).find(([key]) => !Object.hasOwn(request.values, key))?.[0];
     if (!field) return finish(state, prompt(state, request));
-    if (action === 'omitir') {
+    if (action === 'lista_espera' && request.outOfCoverage && request.role === 'comprador') {
+      request.values.zonaSolicitada = request.outOfCoverage;
+      return handoff(state, request, 'sin_cobertura', makeId(), now, `Interés en una zona sin cobertura: ${request.outOfCoverage}.`);
+    } else if (action === 'omitir') {
       request.values[field] = null;
       if (field === 'presupuesto') delete request.budgetDraft;
+    } else if (field === 'zona' && action.startsWith('zona:') && fieldValue('zona', action.slice(5), request)) {
+      request.values.zona = fieldValue('zona', action.slice(5), request);
+      delete request.outOfCoverage;
     } else if (field === 'presupuesto' && request.budgetDraft &&
       ['moneda:USD', 'moneda:VES', 'periodo:al mes', 'periodo:al día'].includes(action)) {
       return converse(state, { ...event, action: undefined, text: action.split(':')[1] }, { searchListings, makeId, now, offerApp });
@@ -558,6 +556,8 @@ export function converse(previous, event, { searchListings, makeId = () => globa
           value = `${amount} ${budget.currency}${budget.period === 'total' ? '' : ` al ${budget.period === 'mes' ? 'mes' : 'día'}`}`;
         }
       }
+      const place = field === 'zona' && value === null ? unknownPlace(raw) : null;
+      if (place) return finish(state, zoneOutOfCoverage(request, place, now));
       if (value === null) {
         const message = prompt(state, request);
         const hint = field === 'zona' ? 'Puedes probar con Chacao, Valencia o Baruta. Si quieres usar otra zona, pide ayuda al equipo.'
@@ -566,6 +566,7 @@ export function converse(previous, event, { searchListings, makeId = () => globa
         return finish(state, { ...message, text: `${hint}\n\n${message.text}` });
       }
       request.values[field] = value;
+      if (field === 'zona') delete request.outOfCoverage;
       if (field === 'presupuesto') delete request.budgetDraft;
     }
     return finish(state, prompt(state, request));
