@@ -837,9 +837,9 @@
     if (button.dataset.campaign !== undefined) showCampaign(Number(button.dataset.campaign));
   });
   $('#dialog').addEventListener('submit', async (event) => {
-    if (event.target.id === 'review-form') {
+    if (event.target.matches('#review-form')) {
       event.preventDefault();
-      saveReviewAction(new FormData(event.target));
+      await saveReviewAction(new FormData(event.target));
       return;
     }
     if (event.target.id !== 'goal-form') return;
