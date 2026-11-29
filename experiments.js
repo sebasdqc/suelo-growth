@@ -21,13 +21,8 @@
     guardrail: 'Revisar abandono por pregunta, tiempo hasta recibir una opción y solicitudes de visita.',
     decision: '',
   };
-  let records = [draft];
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved)) records = saved;
-  } catch {
-    // When storage is restricted, changes stay in this session.
-  }
+  const store = window.SueloGrowthStore;
+  store.register('experiments', [draft], storageKey, Array.isArray);
   let filter = 'todos';
 
   const number = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 2 });
@@ -68,14 +63,15 @@
   }
 
   function mount(host, showDialog, notify) {
+    const canWrite = () => store.canWrite();
     function paint() {
-      const shown = records.filter((record) => filter === 'todos' || record.state === filter);
+      const shown = store.state.experiments.filter((record) => filter === 'todos' || record.state === filter);
       host.innerHTML = `<div class="stack"><div class="experiment-toolbar">
         <label>Estado <select id="experiment-filter"><option value="todos">Todos los estados</option>${Object.entries(states).map(([key,label]) => `<option value="${key}" ${key === filter ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-        <button class="button" type="button" data-new-experiment>Nuevo experimento</button>
+        <button class="button" type="button" data-new-experiment ${canWrite() ? '' : 'disabled'}>Nuevo experimento</button>
       </div>
       <div class="stack">${shown.map(card).join('') || '<p class="notice">No hay experimentos para este estado.</p>'}</div>
-      <p class="card-note">El registro se guarda en este navegador. Las tasas comparan los resultados observados de cada grupo.</p></div>`;
+      <p class="card-note">Las tasas comparan los resultados observados de cada grupo.</p></div>`;
       host.querySelector('#experiment-filter').onchange = (event) => {
         filter = event.target.value;
         paint();
@@ -83,11 +79,16 @@
       };
       host.querySelector('[data-new-experiment]').onclick = () => edit();
       host.querySelectorAll('[data-edit-experiment]').forEach((button) => {
-        button.onclick = () => edit(records.find((record) => record.id === button.dataset.editExperiment));
+        if (!canWrite()) button.disabled = true;
+        button.onclick = () => edit(store.state.experiments.find((record) => record.id === button.dataset.editExperiment));
       });
     }
 
     function edit(record = {}) {
+      if (!canWrite()) {
+        notify('Tu rol actual (Analista) es de solo lectura.');
+        return;
+      }
       const value = (key) => escape(record[key]);
       const text = (label, key, required = false) => `<label>${label}<textarea name="${key}" rows="2" maxlength="800" ${required ? 'required' : ''}>${value(key)}</textarea></label>`;
       const input = (label, key, type = 'text', attrs = '') => `<label>${label}<input type="${type}" name="${key}" value="${value(key)}" ${attrs}></label>`;
@@ -114,7 +115,7 @@
         <div class="dialog-actions"><button class="button secondary" type="button" data-action="close">Cancelar</button><button class="button" type="submit">Guardar experimento</button></div>
       </form>`);
 
-      dialog.querySelector('#experiment-form').onsubmit = (event) => {
+      dialog.querySelector('#experiment-form').onsubmit = async (event) => {
         event.preventDefault();
         const fields = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, val]) => [key, val.trim()]));
         const error = validate(fields);
@@ -126,14 +127,14 @@
           return;
         }
         const updated = { id:record.id || crypto.randomUUID(), ...fields };
-        records = record.id ? records.map((item) => item.id === record.id ? updated : item) : [updated, ...records];
-        let message = 'Experimento guardado';
-        try { localStorage.setItem(storageKey, JSON.stringify(records)); }
-        catch { message = 'Experimento guardado para esta sesión'; }
+        const records = store.state.experiments;
+        const next = record.id ? records.map((item) => item.id === record.id ? updated : item) : [updated, ...records];
+        if (!await store.saveCollection('experiments', next, 'Experimentos',
+          record.id ? 'Experimento editado' : 'Experimento creado', `${updated.title} (${states[updated.state] || updated.state}).`)) return;
         if (filter !== 'todos' && filter !== updated.state) filter = updated.state;
         dialog.close();
         paint();
-        notify(message);
+        notify('Experimento guardado');
       };
     }
 

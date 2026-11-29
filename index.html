@@ -3,6 +3,9 @@
 <head>
   <meta name="robots" content="noindex">
   <meta name="suelo-static-preview" content="true">
+  <meta name="suelo-supabase-url" content="https://hmvomtjoutfezsdcxyol.supabase.co">
+  <meta name="suelo-supabase-key" content="sb_publishable_qUpB091gQ8nRs-ynxC2Jsw_BbgFNyvK">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src https://hmvomtjoutfezsdcxyol.supabase.co; base-uri 'none'; form-action 'none'">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Dashboard interno de Growth de Suelo.">
@@ -12,12 +15,17 @@
   <link rel="stylesheet" href="comunicaciones.css">
   <script defer src="data.js"></script>
   <script defer src="kpis.js"></script>
+  <script defer src="growth-store.js"></script>
   <script defer src="ads-ui.js"></script>
   <script defer src="experiments.js"></script>
   <script defer src="growth-plan.js"></script>
   <script defer src="comunicaciones-contenido.js"></script>
   <script defer src="comunicaciones.js"></script>
+  <script defer src="growth-ops.js"></script>
+  <script defer src="growth-content.js"></script>
+  <script defer src="growth-governance.js"></script>
   <script defer src="app.js"></script>
+  <script type="module" src="growth-sync.mjs"></script>
 </head>
 <body>
   <a class="skip" href="#main">Ir al contenido</a>
@@ -36,6 +44,7 @@
       <button id="menu" class="icon-button mobile-menu" type="button" aria-label="Menú" aria-expanded="false" aria-controls="sidebar" data-icon="menu"></button>
       <div class="breadcrumb"><span>Growth</span><i data-icon="chevronRight"></i><strong id="breadcrumb">Resumen</strong></div>
       <div class="top-actions">
+        <button id="role-badge" class="chip role-badge" type="button" data-action="open-roles" aria-label="Cambiar o revisar rol activo">Rol: Admin</button>
         <span class="chip demo-badge">Datos demo</span>
         <button id="export" class="button secondary" type="button" aria-label="Exportar CSV"><i data-icon="download"></i><span>Exportar CSV</span><small aria-hidden="true">CSV</small></button>
       </div>
@@ -44,12 +53,17 @@
       <div class="intro">
         <div><h1 id="page-title">Resumen de Growth</h1><p id="page-desc">Rendimiento de adquisición y actividad del marketplace.</p></div>
       </div>
+      <div class="growth-sync">
+        <span id="growth-sync-status" class="chip" role="status">Modo local</span>
+        <button id="growth-sync-access" class="button secondary" type="button" hidden>Iniciar sesión</button>
+      </div>
       <div class="filters" id="filters">
         <div class="segments" role="group" aria-label="Público"><button data-segment="clientes" aria-pressed="true" type="button"><i data-icon="users"></i>Clientes</button><button data-segment="agentes" aria-pressed="false" type="button"><i data-icon="building"></i>Agentes</button></div>
         <div class="filter-options">
           <label class="period-field"><i data-icon="calendar"></i><select id="period" aria-label="Período"><option value="28">Últimos 28 días</option><option value="7">Últimos 7 días</option><option value="90">Últimos 90 días</option></select><i data-icon="chevron"></i></label>
           <label class="select-field"><i data-icon="layers"></i><select id="channel" aria-label="Origen"></select><i data-icon="chevron"></i></label>
           <label class="select-field"><i data-icon="pin"></i><select id="city" aria-label="Mercado del inmueble"></select><i data-icon="chevron"></i></label>
+          <button type="button" id="test-filter" class="button secondary filter-toggle" data-action="toggle-tests" aria-pressed="true">Pruebas excluidas</button>
           <button type="button" class="link-button filter-reset" data-action="reset-filters">Restablecer</button>
         </div>
       </div>
@@ -61,5 +75,17 @@
     <div id="dialog-content"></div>
   </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="growth-login" aria-labelledby="growth-login-title">
+    <form class="dialog-form" method="dialog">
+      <h2 id="growth-login-title">Iniciar sesión en Suelo</h2>
+      <label>Correo <input name="email" type="email" required maxlength="254" autocomplete="username"></label>
+      <label>Contraseña <input name="password" type="password" required autocomplete="current-password"></label>
+      <p role="alert"></p>
+      <div class="dialog-actions">
+        <button class="button secondary" formnovalidate value="cancel">Cancelar</button>
+        <button class="button" value="login">Iniciar sesión</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

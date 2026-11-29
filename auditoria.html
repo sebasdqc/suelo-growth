@@ -2,6 +2,9 @@
 <html lang="es">
 <head>
   <meta name="robots" content="noindex">
+  <meta name="suelo-supabase-url" content="https://hmvomtjoutfezsdcxyol.supabase.co">
+  <meta name="suelo-supabase-key" content="sb_publishable_qUpB091gQ8nRs-ynxC2Jsw_BbgFNyvK">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src https://hmvomtjoutfezsdcxyol.supabase.co; base-uri 'none'; form-action 'none'">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Auditoría de UX y SEO de Suelo y plan de acción para el piloto de Growth.">
@@ -9,7 +12,9 @@
   <link rel="icon" href="assets/suelo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="auditoria.css">
+  <script defer src="growth-store.js"></script>
   <script defer src="auditoria.js"></script>
+  <script type="module" src="growth-sync.mjs"></script>
 </head>
 <body class="audit">
   <a class="skip" href="#main">Ir al contenido</a>
@@ -36,6 +41,10 @@
       </div>
     </header>
     <main id="main" class="stack" tabindex="-1">
+      <div class="growth-sync">
+        <span id="growth-sync-status" class="chip" role="status">Modo local</span>
+        <button id="growth-sync-access" class="button secondary" type="button" hidden>Iniciar sesión</button>
+      </div>
       <section class="audit-overview stack" id="resumen" aria-labelledby="audit-title">
         <div class="card audit-hero">
           <div class="intro">
@@ -324,7 +333,7 @@
     <section class="audit-section stack" id="4-checklist-de-search-console" aria-labelledby="4-checklist-de-search-console-titulo">
       <h2 id="4-checklist-de-search-console-titulo">Checklist de Search Console</h2>
       <div class="card audit-checklist">
-        <div class="audit-checklist-head"><p>Progreso en este navegador</p><output id="checklist-progress" aria-live="polite"></output></div>
+        <div class="audit-checklist-head"><p>Progreso del checklist</p><output id="checklist-progress" aria-live="polite"></output></div>
         <ul>
           <li><label><input type="checkbox" value="sitemaps"><span><strong>Sitemaps.</strong> Exportar estado, última lectura y URLs descubiertas del índice y sus 20 hijos. Comparar por venta, alquiler, idioma y grupo de inventario. Registrar la fecha del corte. La auditoría contó 25.219 URLs declaradas.</span></label></li>
           <li><label><input type="checkbox" value="indexacion"><span><strong>Indexación.</strong> Registrar URLs indexadas y motivos de exclusión por familia. Revisar «Descubierta, actualmente sin indexar», «Rastreada, actualmente sin indexar», duplicados, canónicas alternativas, bloqueo por robots, 404 y soft 404. Comprobar si aparecen URLs de búsqueda dinámica y cómo salen del índice las fichas retiradas.</span></label></li>
@@ -338,5 +347,17 @@
     </section>
     </main>
   </div>
+  <dialog id="growth-login" aria-labelledby="growth-login-title">
+    <form class="dialog-form" method="dialog">
+      <h2 id="growth-login-title">Iniciar sesión en Suelo</h2>
+      <label>Correo <input name="email" type="email" required maxlength="254" autocomplete="username"></label>
+      <label>Contraseña <input name="password" type="password" required autocomplete="current-password"></label>
+      <p role="alert"></p>
+      <div class="dialog-actions">
+        <button class="button secondary" formnovalidate value="cancel">Cancelar</button>
+        <button class="button" value="login">Iniciar sesión</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

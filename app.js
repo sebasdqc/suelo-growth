@@ -9,26 +9,36 @@
   const end = Date.parse(date);
   const pages = {
     resumen: ['Resumen', 'Resumen de Growth', 'Rendimiento de adquisición y actividad del marketplace.', 'grid'],
-    adquisicion: ['Adquisición', 'Adquisición', 'Origen, inversión y resultados por campaña y mercado.', 'trend'],
+    direccion: ['Dirección (CEO)', 'Resumen ejecutivo semanal', 'Cifras clave, ciclo semanal con Dirección, bloqueos y decisiones abiertas.', 'briefcase'],
+    adquisicion: ['Adquisición', 'Adquisición', 'Origen, inversión, costo por etapa y umbrales de pausa por campaña.', 'trend'],
     pauta: ['Pauta real', 'Pauta real', 'Informes de Meta Ads y Google Ads de solo lectura.', 'coin'],
     audiencias: ['Audiencias', 'Audiencias', 'Edad, origen y mercados de búsqueda en Venezuela.', 'users'],
-    embudos: ['Embudos', 'Embudos de conversión', 'Acciones y resultados comerciales de clientes y agentes.', 'funnel'],
+    control: ['Control operativo', 'Control operativo', 'SLA de atención, semáforo de destinos, calidad de atribución y post-visita.', 'activity'],
+    oferta: ['Oferta e inventario', 'Oferta e inventario', 'Vigencia de fichas, brecha demanda-oferta, rendimiento por fuente y captación.', 'home'],
+    embudos: ['Embudos', 'Embudos de conversión', 'Acciones, tiempos entre etapas y resultados comerciales de clientes y agentes.', 'funnel'],
     revision: ['Revisión semanal', 'Revisión semanal', 'Detecta pérdidas, compara mercados y registra decisiones.', 'clock'],
     comunicaciones: ['Comunicaciones', 'Comunicaciones', 'Voz de Suelo, flujos de atención y respuestas para redes sociales.', 'message'],
+    contenido: ['Contenido y video', 'Contenido y video', 'Calendario editorial y estudio de video corto (Grok Imagine).', 'video'],
     plan: ['Plan de Growth', 'Plan de Growth', 'Diciembre de 2026 a septiembre de 2027.', 'calendar'],
     experimentos: ['Experimentos', 'Experimentos de Growth', 'Registra pruebas y decide qué cambios adoptar.', 'experiment'],
     seo: ['SEO', 'Rendimiento orgánico', 'Consultas, páginas y visibilidad en Google Search.', 'search'],
-    integraciones: ['Integraciones', 'Integraciones', 'Fuentes, responsables y datos disponibles para conectar.', 'plug'],
+    integraciones: ['Integraciones', 'Salud e integraciones', 'Estado de canales, fuentes, responsables y datos disponibles para conectar.', 'plug'],
+    gobierno: ['Gobierno y alertas', 'Gobierno y alertas', 'Alertas críticas, reportes programados, roles y registro de auditoría.', 'shield'],
   };
   const navGroups = [
-    ['Rendimiento', ['resumen','adquisicion','pauta','seo','audiencias']],
-    ['Operación', ['plan','embudos','revision','comunicaciones','experimentos']],
-    ['Configuración', ['integraciones']],
+    ['Rendimiento', ['resumen','direccion','adquisicion','pauta','seo','audiencias']],
+    ['Operación', ['control','oferta','embudos','revision','comunicaciones','contenido','plan','experimentos']],
+    ['Configuración', ['integraciones','gobierno']],
   ];
   const path = {
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
     experiment: '<path d="M9 3h6m-5 0v7l-6 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3M7 15h10"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+    activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    home: '<path d="m3 10.5 9-7 9 7V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
+    shield: '<path d="M12 3 4 6v6c0 5 3.4 8.5 8 9.5 4.6-1 8-4.5 8-9.5V6z"/>',
     trend: '<path d="M3 19V5m0 14h18M7 14l4-4 4 2 5-6"/>',
     funnel: '<path d="M3 5h18l-7 8v5l-4 2v-7z"/>',
     users: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2m1-15a3 3 0 0 1 0 6m5 9v-2a5 5 0 0 0-4-5"/>',
@@ -59,25 +69,15 @@
   const state = { segment:'clientes', period:28, channel:'todos', city:'todas', metric:'leads', demography:'meta', compare:false, campaignQuery:'', campaignSort:'leads' };
   const defaultGoals = { clientes:[2750, 900, 90], agentes:[950, 620, 95] };
   const actionStates = { pendiente:'Pendiente', curso:'En curso', resuelta:'Resuelta' };
-  const actionStorageKey = 'suelo-growth-actions';
-  let actions = [];
-  try {
-    const savedActions = JSON.parse(localStorage.getItem(actionStorageKey));
-    if (Array.isArray(savedActions)) actions = savedActions;
-  } catch {
-    // A restricted browser can still keep actions in the current session.
-  }
-  let goals;
-  try {
-    goals = JSON.parse(localStorage.getItem('suelo-growth-goals')) || structuredClone(defaultGoals);
-  } catch {
-    goals = structuredClone(defaultGoals);
-  }
-  for (const segment of Object.keys(defaultGoals)) {
-    if (!Array.isArray(goals[segment]) || goals[segment].length !== 3 || goals[segment].some((goal) => !Number.isFinite(goal) || goal <= 0)) {
-      goals[segment] = [...defaultGoals[segment]];
-    }
-  }
+  const growth = window.SueloGrowthStore;
+  growth.register('decisions', [], 'suelo-growth-actions', Array.isArray);
+  growth.register('goals', defaultGoals, 'suelo-growth-goals', undefined, (saved) =>
+    Object.fromEntries(Object.entries(defaultGoals).map(([segment, fallback]) => {
+      const targets = saved[segment];
+      const valid = Array.isArray(targets) && targets.length === 3 && targets.every((value) => Number.isFinite(value) && value > 0);
+      return [segment, valid ? targets : [...fallback]];
+    }))
+  );
 
   const currentPage = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'resumen';
   const usd = (value) => value === null ? '—' : `US$ ${decimal.format(value)}`;
@@ -302,6 +302,29 @@
     return card('Embudo de acciones', 'Volumen y conversión frente a la etapa anterior · muestra secuencial', `<div class="funnel">${content}</div>`);
   }
 
+  function funnelTimingTable() {
+    const timings = window.SueloData.stageTiming?.[state.segment] || [];
+    const content = timings.map(([transition, duration]) => `<tr><td>${transition}</td><td>${duration}</td></tr>`).join('');
+    return table('Tiempo mediano entre etapas', ['Transición', 'Tiempo mediano'], content,
+      'Muestra de referencia para detectar cuellos de botella entre calificación, oferta y visita.');
+  }
+
+  function funnelByChannelTable(list) {
+    const rowsByChannel = channelTotals(list).sort((a, b) => b.leads - a.leads);
+    const content = rowsByChannel.map((row) => `<tr>
+      <td><span class="source-name"><i class="source-logo" style="--source:${row.color}">${row.initials}</i>${row.name}</span></td>
+      <td>${fmt(row.contact)}</td>
+      <td>${fmt(row.leads)}</td>
+      <td>${fmt(row.qualified)}</td>
+      <td>${fmt(row.matched)}</td>
+      <td>${fmt(row.scheduled)}</td>
+      <td>${fmt(row.result)}</td>
+      <td>${pct(rate(row.result, row.leads))}</td>
+    </tr>`).join('');
+    return table('Embudo de punta a punta por canal', ['Canal', 'Clic contacto', 'Consultas', 'Pertinentes', 'Opción vigente', 'Agendadas', resultLabel(), '% Consulta → resultado'], content,
+      'Cruza las etapas del embudo por origen para comparar calidad real más allá del volumen de clics.');
+  }
+
   function campaignRows(list) {
     const groups = new Map();
     for (const row of list) {
@@ -369,9 +392,9 @@
 
   function goalItems(now) {
     return [
-      { label:'Consultas recibidas', actual:now.total.leads, target:goals[state.segment][0], unit:'count' },
-      { label:resultLabel(), actual:now.total.result, target:goals[state.segment][1], unit:'count' },
-      { label:'Respuesta útil en plazo', actual:now.sla, target:goals[state.segment][2], unit:'percent' },
+      { label:'Consultas recibidas', actual:now.total.leads, target:growth.state.goals[state.segment][0], unit:'count' },
+      { label:resultLabel(), actual:now.total.result, target:growth.state.goals[state.segment][1], unit:'count' },
+      { label:'Respuesta útil en plazo', actual:now.sla, target:growth.state.goals[state.segment][2], unit:'percent' },
     ];
   }
 
@@ -383,11 +406,14 @@
       const width = Math.min(ratio || 0, 100);
       return `<div class="goal"><div class="goal-header"><span>${goal.label}</span><span class="chip ${ratio >= 100 ? 'green' : ''}">${pct(ratio)}</span></div><div class="bar-track"><span style="width:${width}%"></span></div><div class="goal-caption"><span>${format(goal.actual)}</span><span>Meta ${format(goal.target)}</span></div></div>`;
     }).join('') : '<p class="empty">Estas metas se aplican al total de los últimos 28 días.</p>';
-    return card('Metas del piloto', 'Seguimiento de 28 días', content, `<button type="button" class="icon-button" data-action="goals" aria-label="Editar metas">${icon('edit')}</button>`);
+    const canEdit = growth.mode === 'local' ? growth.canWrite() : growth.isAdmin();
+    return card('Metas del piloto', 'Seguimiento de 28 días', content, `<button type="button" class="icon-button" data-action="goals" ${canEdit ? '' : 'disabled'} aria-label="Editar metas">${icon('edit')}</button>`);
   }
 
   function operations(now) {
-    return card('Operación comercial', 'Consultas que necesitan seguimiento', `<div class="status-grid"><a class="status-tile" href="#embudos"><span><strong>Casos sin responsable</strong><small>Asignación pendiente</small></span><span class="chip amber">${fmt(now.total.unassigned)}</span></a><a class="status-tile" href="#revision"><span><strong>Respuesta en plazo</strong><small>De consultas que requieren humano</small></span><span class="chip">${pct(now.sla)}</span></a></div>`);
+    const store = window.SueloGrowthStore;
+    const activeAlerts = store ? store.evaluateAlerts(now, campaignRows(filterRows())).filter((a) => a.status === 'activa').length : 0;
+    return card('Operación comercial', 'Consultas que necesitan seguimiento', `<div class="status-grid"><a class="status-tile" href="#control"><span><strong>Casos sin responsable</strong><small>Asignación pendiente · SLA</small></span><span class="chip amber">${fmt(now.total.unassigned)}</span></a><a class="status-tile" href="#control"><span><strong>Respuesta en plazo</strong><small>De consultas que requieren humano</small></span><span class="chip">${pct(now.sla)}</span></a><a class="status-tile" href="#gobierno"><span><strong>Alertas activas</strong><small>Destinos, pauta y operación</small></span><span class="chip ${activeAlerts > 0 ? 'red' : 'green'}">${fmt(activeAlerts)}</span></a></div>`);
   }
 
   function salesLosses(now) {
@@ -422,7 +448,7 @@
 
   function reviewShortcut(now) {
     const largest = salesLosses(now)[0];
-    const pending = actions.filter((action) => action.segment === state.segment && action.status !== 'resuelta').length;
+    const pending = growth.state.decisions.filter((action) => action.segment === state.segment && action.status !== 'resuelta').length;
     const detail = largest?.loss > 0
       ? `<p class="card-note">Mayor caída por volumen</p><p class="review-transition">${largest.origin} → ${largest.label}</p><p class="card-note">${fmt(largest.loss)} sin avance registrado</p>`
       : '<p class="card-note">Sin caídas registradas en esta selección.</p>';
@@ -450,13 +476,13 @@
   }
 
   function actionList() {
-    const records = actions.filter((action) => action.segment === state.segment);
+    const records = growth.state.decisions.filter((action) => action.segment === state.segment);
     const content = records.map((action) => {
       const id = escapeHtml(action.id);
       return `<tr><td><button class="table-button" type="button" data-edit-action="${id}">${escapeHtml(action.title)}</button></td><td>${escapeHtml(action.owner)}</td><td>${escapeHtml(action.due || '—')}</td><td><span class="chip ${action.status === 'resuelta' ? 'green' : 'amber'}">${actionStates[action.status] || actionStates.pendiente}</span></td></tr>`;
     }).join('');
     return table('Decisiones y acciones', ['Acción', 'Responsable', 'Fecha objetivo', 'Estado'], content,
-      'Registro local de la vista Clientes o Agentes. Se conserva en este navegador.',
+      'Acciones de la vista Clientes o Agentes.',
       '<button class="button secondary" type="button" data-action="new-review">Registrar acción</button>');
   }
 
@@ -465,43 +491,78 @@
   }
 
   function integrations() {
-    return `<div class="stack"><div class="notice">Datos de demostración. Las fuentes esperan credenciales de lectura y validación de sus datos.</div><div class="integration-grid">${integrationList.map((item) => `<section class="card"><span class="chip amber">Pendiente de conexión</span><h2>${item.title}</h2><p>${item.fields}</p><p><strong>Responsable</strong> · ${item.owner}</p><button class="button secondary" type="button" data-source="${item.key}">Ver configuración</button></section>`).join('')}</div></div>`;
+    const health = window.SueloGrowthGovernance ? window.SueloGrowthGovernance.renderIntegrationHealth() : '';
+    return `<div class="stack"><div class="notice">Datos de demostración. Las fuentes esperan credenciales de lectura y validación de sus datos.</div>${health}<div class="integration-grid">${integrationList.map((item) => `<section class="card"><span class="chip amber">Pendiente de conexión</span><h2>${item.title}</h2><p>${item.fields}</p><p><strong>Responsable</strong> · ${item.owner}</p><button class="button secondary" type="button" data-source="${item.key}">Ver configuración</button></section>`).join('')}</div></div>`;
   }
 
   function render() {
     if (['#kpis', '#metas'].includes(location.hash)) history.replaceState(null, '', '#resumen');
+    const store = window.SueloGrowthStore;
     const page = currentPage();
     const [label, title, description] = pages[page];
     const list = filterRows();
     const now = summary(list);
     const beforeList = filterRows(state.period);
     const before = summary(beforeList);
+    const campaignsNow = campaignRows(list);
+    const roleInfo = store ? store.getRoleInfo() : { id: 'admin', short: 'Admin', canWrite: true };
+    const excludeTests = store ? store.state.excludeTestEvents : true;
     $('#breadcrumb').textContent = label;
     $('#page-title').textContent = title;
     $('#page-desc').textContent = description;
-    const showFilters = !['integraciones', 'pauta', 'experimentos', 'plan', 'comunicaciones'].includes(page);
+    const roleBadge = $('#role-badge');
+    if (roleBadge) {
+      roleBadge.textContent = `Rol: ${roleInfo.short}`;
+      roleBadge.classList.toggle('amber', roleInfo.id === 'operator');
+      roleBadge.classList.toggle('green', roleInfo.id === 'admin');
+    }
+    const testFilterBtn = $('#test-filter');
+    if (testFilterBtn) {
+      testFilterBtn.disabled = !growth.canSetExcludeTestEvents();
+      testFilterBtn.setAttribute('aria-pressed', String(excludeTests));
+      testFilterBtn.textContent = excludeTests ? 'Pruebas excluidas' : 'Pruebas visibles';
+    }
+    const showFilters = !['integraciones', 'pauta', 'experimentos', 'plan', 'comunicaciones', 'contenido', 'gobierno', 'oferta'].includes(page);
     $('#filters').hidden = !showFilters;
     $('#report-scope').hidden = !showFilters;
-    $('#report-scope').textContent = rangeLabel() + ' · Comparación con ' + rangeLabel(state.period);
+    $('#report-scope').textContent = rangeLabel() + ' · Comparación con ' + rangeLabel(state.period) + (excludeTests ? ' · Eventos de prueba excluidos' : ' · Incluyendo eventos de prueba (modo auditoría)');
     $('#period').value = state.period;
     $('#city').value = state.city;
-    $('.filter-reset').hidden = state.period === 28 && state.channel === 'todos' && state.city === 'todas' && state.segment === 'clientes';
-    $('#export').hidden = !showFilters || (page === 'seo' && state.city !== 'todas');
-    const exportLabel = page === 'revision' ? 'Exportar mercados' : page === 'seo' ? 'Exportar consultas' : 'Exportar CSV';
+    $('.filter-reset').hidden = state.period === 28 && state.channel === 'todos' && state.city === 'todas' && state.segment === 'clientes' && excludeTests;
+    const canExport = showFilters || ['oferta', 'contenido', 'gobierno'].includes(page);
+    $('#export').hidden = !canExport || (page === 'seo' && state.city !== 'todas');
+    const exportLabel = page === 'revision' ? 'Exportar mercados'
+      : page === 'seo' ? 'Exportar consultas'
+        : page === 'direccion' ? 'Exportar resumen CEO'
+          : page === 'gobierno' ? 'Exportar auditoría'
+            : page === 'oferta' ? 'Exportar brecha oferta'
+              : 'Exportar CSV';
     $('#export span').textContent = exportLabel;
     $('#export').setAttribute('aria-label', exportLabel);
-    $('.demo-badge').hidden = ['pauta', 'experimentos', 'plan', 'comunicaciones'].includes(page);
+    $('.demo-badge').hidden = ['pauta', 'experimentos', 'plan', 'comunicaciones', 'contenido', 'gobierno'].includes(page);
     if (page === 'seo') $('#channel').value = 'seo';
     else $('#channel').value = state.channel;
     $('#channel').disabled = page === 'seo';
     for (const link of $('#nav').querySelectorAll('a')) link.removeAttribute('aria-current');
     $('#nav').querySelector(`[href="#${page}"]`).setAttribute('aria-current','page');
     document.querySelectorAll('[data-segment]').forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.segment === state.segment));
+    const ctx = {
+      summaryNow: now,
+      period: state.period,
+      campaigns: campaignsNow,
+      showDialog,
+      toast,
+      getOpenActions: () => growth.state.decisions.filter((a) => a.status !== 'resuelta'),
+      onRoleChange: render,
+    };
+    const testWarning = !excludeTests
+      ? '<div class="notice notice-warn"><strong>Eventos de prueba visibles:</strong> en operación comercial real mantener activo «Pruebas excluidas» para no contaminar tasas ni costos.</div>'
+      : '';
     const section = {
-      resumen: () => `<div class="stack overview">${pilotMetrics(now,before)}<div class="overview-grid">${chart(list,beforeList)}${channelOverview(list)}</div><div class="overview-operations">${goalCard(now)}${operations(now)}${reviewShortcut(now)}</div>${campaignTable(list,true)}<div class="two-up">${audience(list)}${geography(list)}</div></div>`,
-      adquisicion: () => `<div class="stack">${acquisitionMetrics(now,before)}${chart(list,beforeList)}<div id="campaign-report">${campaignTable(list)}</div><div class="notice">Alcance y frecuencia corresponden a Meta para la consulta agregada. El CAC de medios usa adquisiciones atribuidas en el registro comercial.</div></div>`,
-      audiencias: () => `<div class="stack"><div class="two-up">${audience(list)}${geography(list)}</div>${adGeography(list)}${origins(list)}<div class="notice">Edad agregada por plataforma. Los proveedores pueden limitar los desgloses. El mercado indica dónde se busca o publica el inmueble.</div></div>`,
-      embudos: () => `<div class="stack"><div class="two-up">${funnel(now)}${origins(list)}</div>${operations(now)}${agent() ? card('Oferta activada','Inventario publicado por agentes activados',`<strong>${fmt(now.total.liveListings)} fichas publicadas</strong>`) : ''}</div>`,
+      resumen: () => `<div class="stack overview">${testWarning}${pilotMetrics(now,before)}<div class="overview-grid">${chart(list,beforeList)}${channelOverview(list)}</div><div class="overview-operations">${goalCard(now)}${operations(now)}${reviewShortcut(now)}</div>${campaignTable(list,true)}<div class="two-up">${audience(list)}${geography(list)}</div></div>`,
+      adquisicion: () => `<div class="stack">${testWarning}${acquisitionMetrics(now,before)}${chart(list,beforeList)}<div id="campaign-report">${campaignTable(list)}</div>${window.SueloGrowthOps ? window.SueloGrowthOps.renderCampaignGuardrails(campaignsNow, now, ctx) : ''}<div class="notice">Alcance y frecuencia corresponden a Meta para la consulta agregada. El CAC de medios usa adquisiciones atribuidas en el registro comercial.</div></div>`,
+      audiencias: () => `<div class="stack">${testWarning}<div class="two-up">${audience(list)}${geography(list)}</div>${adGeography(list)}${origins(list)}<div class="notice">Edad agregada por plataforma. Los proveedores pueden limitar los desgloses. El mercado indica dónde se busca o publica el inmueble.</div></div>`,
+      embudos: () => `<div class="stack">${testWarning}<div class="two-up">${funnel(now)}${funnelTimingTable()}</div>${funnelByChannelTable(list)}<div class="two-up">${origins(list)}${operations(now)}</div>${agent() ? card('Oferta activada','Inventario publicado por agentes activados',`<strong>${fmt(now.total.liveListings)} fichas publicadas</strong>`) : ''}</div>`,
       revision: () => review(list,now,before),
       seo: () => seo(rows.filter((row) => row.segment === state.segment && row.channel === 'seo' && row.day < state.period && (state.city === 'todas' || row.city === state.city))),
       integraciones: () => integrations(),
@@ -520,6 +581,26 @@
     }
     if (page === 'comunicaciones') {
       window.SueloCommunications.mount($('#view'), toast);
+      return;
+    }
+    if (page === 'direccion' && window.SueloGrowthGovernance) {
+      window.SueloGrowthGovernance.mountCeo($('#view'), ctx);
+      return;
+    }
+    if (page === 'control' && window.SueloGrowthOps) {
+      window.SueloGrowthOps.mountControl($('#view'), ctx);
+      return;
+    }
+    if (page === 'oferta' && window.SueloGrowthOps) {
+      window.SueloGrowthOps.mountSupply($('#view'), ctx);
+      return;
+    }
+    if (page === 'contenido' && window.SueloGrowthContent) {
+      window.SueloGrowthContent.mount($('#view'), ctx);
+      return;
+    }
+    if (page === 'gobierno' && window.SueloGrowthGovernance) {
+      window.SueloGrowthGovernance.mountGovernance($('#view'), ctx);
       return;
     }
     $('#view').innerHTML = section[page]();
@@ -543,12 +624,21 @@
   }
 
   function showGoals() {
+    if (!growth.isAdmin() && growth.mode !== 'local') {
+      toast('Solo el rol Administrador puede editar metas.');
+      return;
+    }
+    if (!growth.canWrite()) return;
     const items = goalItems(summary(filterRows()));
     showDialog(`<form id="goal-form" class="dialog-form"><h2>Editar metas de ${state.segment}</h2><p class="card-note">Total de los últimos 28 días</p>${items.map((item, index) => `<label>${item.label}${item.unit === 'percent' ? ' (%)' : ''}<input name="goal-${index}" type="number" min="1" ${item.unit === 'percent' ? 'max="100"' : ''} required value="${item.target}"></label>`).join('')}<div class="dialog-actions"><button class="button secondary" type="button" data-action="close">Cancelar</button><button class="button" type="submit">Guardar metas</button></div></form>`);
   }
 
   function showReviewAction(id) {
-    const record = actions.find((action) => action.id === id && action.segment === state.segment);
+    if (window.SueloGrowthStore && !window.SueloGrowthStore.canWrite()) {
+      toast('Tu rol actual (Analista) es de solo lectura.');
+      return;
+    }
+    const record = growth.state.decisions.find((action) => action.id === id && action.segment === state.segment);
     const field = (key) => escapeHtml(record?.[key]);
     showDialog(`<form id="review-form" class="dialog-form">
       <h2>${record ? 'Editar acción' : 'Registrar acción'}</h2>
@@ -562,9 +652,13 @@
     </form>`);
   }
 
-  function saveReviewAction(form) {
+  async function saveReviewAction(form) {
+    if (window.SueloGrowthStore && !window.SueloGrowthStore.canWrite()) {
+      toast('Tu rol actual (Analista) es de solo lectura.');
+      return;
+    }
     const id = form.get('id');
-    const index = actions.findIndex((action) => action.id === id && action.segment === state.segment);
+    const index = growth.state.decisions.findIndex((action) => action.id === id && action.segment === state.segment);
     const record = {
       id: index < 0 ? crypto.randomUUID() : id, segment:state.segment,
       title:form.get('title').trim(), owner:form.get('owner').trim(), due:form.get('due'), status:form.get('status'),
@@ -573,14 +667,14 @@
       toast('Escribe una acción y un responsable.');
       return;
     }
-    if (index < 0) actions.unshift(record);
-    else actions[index] = record;
-    let message = 'Acción guardada';
-    try { localStorage.setItem(actionStorageKey, JSON.stringify(actions)); }
-    catch { message = 'Acción guardada para esta sesión'; }
+    const next = [...growth.state.decisions];
+    if (index < 0) next.unshift(record);
+    else next[index] = record;
+    if (!await growth.saveCollection('decisions', next, 'Revisión semanal',
+      index < 0 ? 'Acción creada' : 'Acción editada', `${record.title} (${record.owner} · ${record.status}).`)) return;
     $('#dialog').close();
     render();
-    toast(message);
+    toast('Acción guardada');
   }
 
   function showSource(key) {
@@ -619,29 +713,43 @@
     const list = isSeo
       ? rows.filter((row) => row.segment === state.segment && row.channel === 'seo' && row.day < state.period && (state.city === 'todas' || row.city === state.city))
       : filterRows();
-    const data = isSeo ? [
-      ['Datos','Público','Período','Consulta','Página','Clics','Impresiones','CTR %','Posición media'],
-      ...seoRows(aggregate(list)).map((row) => ['Demostración',state.segment,rangeLabel(),row.query,row.page,row.clicks,row.impressions,row.ctr?.toFixed(2),row.position]),
-    ] : page === 'revision' ? [
-      ['Datos','Público','Período','Filtro','Mercado','Consultas','Casos calificados',resultLabel(),'% Consulta a resultado','% Respuesta en plazo','Costo por resultado USD'],
-      ...marketRows(list).map((row) => ['Demostración',state.segment,rangeLabel(),filterLabel(),row.city,row.leads,row.qualified,row.result,row.conversion?.toFixed(2),row.sla?.toFixed(2),row.cost?.toFixed(2)]),
-    ] : [
-      ['Datos', 'Público', 'Inicio', 'Fin', 'Filtro', 'Origen', 'Campaña', 'Gasto USD', 'Impresiones', 'Clics', 'CPC USD', 'Consultas', 'Pertinentes', resultLabel(), 'CAC medios USD'],
-      ...(page === 'adquisicion' ? visibleCampaigns(campaignRows(list)) : campaignRows(list)).map((record) => {
-        const source = sources[record.channel];
-        return ['Demostración', state.segment, new Date(end - (state.period - 1) * dayMs).toISOString().slice(0,10), date, filterLabel(), source.name, record.name,
-          source.paid ? record.spend.toFixed(2) : '', record.impressions || '', record.impressions ? record.clicks : '',
-          source.paid ? divide(record.spend,record.clicks)?.toFixed(2) : '', record.leads, record.qualified,
-          record.result, source.paid ? divide(record.spend,agent() ? record.result : record.acquired)?.toFixed(2) : ''];
-      }),
-    ];
-    const csv = data.map((record) => record.map((value) => `"${String(value ?? '').replaceAll('"','""')}"`).join(',')).join('\r\n');
+    const data = page === 'direccion' && window.SueloGrowthGovernance
+      ? window.SueloGrowthGovernance.exportCeoCsv({ summaryNow: summary(list), period: state.period })
+      : page === 'control' && window.SueloGrowthOps
+        ? window.SueloGrowthOps.exportControlCsv()
+        : page === 'oferta' && window.SueloGrowthOps
+          ? window.SueloGrowthOps.exportSupplyCsv()
+          : page === 'contenido' && window.SueloGrowthContent
+            ? window.SueloGrowthContent.exportCsv()
+            : page === 'gobierno' && window.SueloGrowthStore
+              ? window.SueloGrowthStore.exportAuditRows()
+              : isSeo ? [
+                ['Datos','Público','Período','Consulta','Página','Clics','Impresiones','CTR %','Posición media'],
+                ...seoRows(aggregate(list)).map((row) => ['Demostración',state.segment,rangeLabel(),row.query,row.page,row.clicks,row.impressions,row.ctr?.toFixed(2),row.position]),
+              ] : page === 'revision' ? [
+                ['Datos','Público','Período','Filtro','Mercado','Consultas','Casos calificados',resultLabel(),'% Consulta a resultado','% Respuesta en plazo','Costo por resultado USD'],
+                ...marketRows(list).map((row) => ['Demostración',state.segment,rangeLabel(),filterLabel(),row.city,row.leads,row.qualified,row.result,row.conversion?.toFixed(2),row.sla?.toFixed(2),row.cost?.toFixed(2)]),
+              ] : [
+                ['Datos', 'Público', 'Inicio', 'Fin', 'Filtro', 'Origen', 'Campaña', 'Gasto USD', 'Impresiones', 'Clics', 'CPC USD', 'Consultas', 'Pertinentes', resultLabel(), 'CAC medios USD'],
+                ...(page === 'adquisicion' ? visibleCampaigns(campaignRows(list)) : campaignRows(list)).map((record) => {
+                  const source = sources[record.channel];
+                  return ['Demostración', state.segment, new Date(end - (state.period - 1) * dayMs).toISOString().slice(0,10), date, filterLabel(), source.name, record.name,
+                    source.paid ? record.spend.toFixed(2) : '', record.impressions || '', record.impressions ? record.clicks : '',
+                    source.paid ? divide(record.spend,record.clicks)?.toFixed(2) : '', record.leads, record.qualified,
+                    record.result, source.paid ? divide(record.spend,agent() ? record.result : record.acquired)?.toFixed(2) : ''];
+                }),
+              ];
+    const csv = data.map((record) => record.map((value) => {
+      const cell = typeof value === 'string' && /^[\s\uFEFF]*[=+@-]/.test(value) ? "'" + value : String(value ?? '');
+      return `"${cell.replaceAll('"', '""')}"`;
+    }).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type:'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `suelo-growth-${state.segment}-${currentPage()}-demo.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.SueloGrowthStore?.recordAudit('Exportación', 'CSV generado', `Vista ${currentPage()} (${state.segment}).`);
     toast('CSV de demostración exportado');
   }
 
@@ -686,7 +794,7 @@
       if (id === 'demography' || id === 'chart-metric') document.getElementById(id)?.focus();
     }
   });
-  document.addEventListener('click', (event) => {
+  document.addEventListener('click', async (event) => {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.segment) { state.segment = button.dataset.segment; render(); }
@@ -697,8 +805,23 @@
     }
     if (button.dataset.action === 'reset-filters') {
       Object.assign(state, { segment:'clientes', period:28, channel:'todos', city:'todas', campaignQuery:'', campaignSort:'leads' });
+      if (growth.canSetExcludeTestEvents() && !growth.state.excludeTestEvents) {
+        await growth.setExcludeTestEvents(true);
+      }
       render();
       $('#period').focus();
+    }
+    if (button.dataset.action === 'toggle-tests' && growth.canSetExcludeTestEvents()) {
+      await growth.setExcludeTestEvents(!growth.state.excludeTestEvents);
+      render();
+      $('#test-filter')?.focus();
+    }
+    if (button.dataset.action === 'open-roles') {
+      location.hash = 'gobierno';
+      toggleMenu(false);
+    }
+    if (button.dataset.action === 'edit-thresholds' && window.SueloGrowthOps) {
+      window.SueloGrowthOps.openThresholdsDialog(showDialog, toast, render);
     }
     if (button.dataset.action === 'compare') {
       state.compare = !state.compare;
@@ -713,7 +836,7 @@
     if (button.dataset.source) showSource(button.dataset.source);
     if (button.dataset.campaign !== undefined) showCampaign(Number(button.dataset.campaign));
   });
-  $('#dialog').addEventListener('submit', (event) => {
+  $('#dialog').addEventListener('submit', async (event) => {
     if (event.target.id === 'review-form') {
       event.preventDefault();
       saveReviewAction(new FormData(event.target));
@@ -722,16 +845,19 @@
     if (event.target.id !== 'goal-form') return;
     event.preventDefault();
     const form = new FormData(event.target);
-    goals[state.segment] = [0,1,2].map((index) => Number(form.get(`goal-${index}`)));
-    let saved = true;
-    try {
-      localStorage.setItem('suelo-growth-goals', JSON.stringify(goals));
-    } catch {
-      saved = false;
-    }
+    if (!growth.canWrite() || (growth.mode !== 'local' && !growth.isAdmin())) return;
+    const targets = [0, 1, 2].map((index) => Number(form.get(`goal-${index}`)));
+    const next = { ...growth.state.goals, [state.segment]: targets };
+    if (!await growth.saveCollection('goals', next, 'Metas', 'Metas actualizadas',
+      `${state.segment}: ${targets.join(' / ')}.`)) return;
     $('#dialog').close();
     render();
-    toast(saved ? 'Metas actualizadas' : 'Metas actualizadas para esta sesión');
+    toast('Metas actualizadas');
+  });
+  window.addEventListener('growth-session-change', () => {
+    $('#dialog').close();
+    $('#dialog-content').replaceChildren();
+    render();
   });
   render();
 })();

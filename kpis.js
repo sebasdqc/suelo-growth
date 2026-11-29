@@ -28,6 +28,11 @@
       qualifiedCost:['Costo por caso calificado','Gasto atribuible ÷ casos calificados atribuidos a esa pauta.',sources.pauta + ' y registro comercial','Señal provisional mientras madura el resultado comercial.'],
       unassigned:['Casos sin responsable','Casos abiertos que requieren atención humana y carecen de titular al corte.',sources.atencion,'La muestra incluye un conteo ilustrativo. La antigüedad exige horas por caso.'],
       responseTime:['Tiempo hasta la primera respuesta útil','Minutos desde que el caso requiere atención humana hasta la primera respuesta humana útil. Reportar mediana y percentil 90.',sources.atencion,'Indicador operativo previsto. Leer junto con el cumplimiento del plazo.'],
+      handoffTime:['Tiempo hasta el traspaso humano','Minutos desde la solicitud de visita o atención humana hasta la toma efectiva por un asesor con pausa del bot.',sources.atencion,'Controla que el bot no quede pausado sin titular asignado.'],
+      utmCoverage:['Cobertura de atribución UTM','Consultas válidas con canal, campaña o referencia verificable ÷ consultas válidas totales × 100.',sources.comercial + ' y GA4','Excluir eventos de prueba antes de reportar cobertura comercial.'],
+      noShowRate:['Tasa de no asistencia (no-show)','Citas vencidas donde la persona no asistió ÷ citas vencidas con resultado registrado × 100.',sources.agenda,'Usar junto con confirmación bilateral y recordatorio 24 h.'],
+      inventoryFreshness:['Vigencia del inventario','Fichas vigentes y reclamadas con precio y tipo verificados ÷ total de fichas activas en catálogo × 100.',sources.catalogo,'Auditoría 26/11 detectó fichas sin reclamar y errores de período/tipo.'],
+      demandSupplyGap:['Brecha demanda vs. oferta','Opciones vigentes disponibles por cada búsqueda pertinente en una zona, operación y rango de precio.',sources.comercial + ' y catálogo','Prioriza qué inventario captar antes de escalar inversión en pauta.'],
     },
     agentes: {
       activated:['Agentes activados','Agentes únicos que publican su primera oferta vigente y atendible y atienden su primera consulta pertinente.',sources.aliados + ', catálogo y asignaciones'],
