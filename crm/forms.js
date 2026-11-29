@@ -23,6 +23,14 @@ const labels = {
 };
 export const title = (value) => labels[value] ?? value ?? '—';
 
+// Nombres visibles de asesores. El valor guardado sigue siendo el identificador de la cuenta.
+let people = {};
+const accountId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function setPeople(names) { people = names && typeof names === 'object' ? names : {}; }
+export const personName = (id) => !id ? undefined
+  : Object.hasOwn(people,id) ? people[id] : accountId.test(id) ? `Asesor ${id.slice(0,4).toUpperCase()}` : id;
+export const advisorItems = (ids) => ids.map((id) => [id, personName(id)]);
+
 export function control(name, text, value, options = {}) {
   const { required = false, type = 'text', items, max = 120, full = false, placeholder = '', min } = options;
   const attrs = `name="${escape(name)}" aria-label="${escape(text)}" ${required ? 'required' : ''}`;
@@ -89,7 +97,7 @@ const week = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábad
 
 const specs = {
   availability(ctx,current) {
-    return ['Disponibilidad de '+current.owner,'agenda.availability',[
+    return ['Disponibilidad de '+personName(current.owner),'agenda.availability',[
       control('opens','Abrir · Caracas',asTime(current.opens ?? 540),{type:'time',required:true}),
       control('closes','Cerrar · Caracas',asTime(current.closes ?? 1020),{type:'time',required:true}),
       control('durationMinutes','Duración de la visita · minutos',current.durationMinutes ?? 30,{type:'number',min:15,required:true}),
@@ -105,7 +113,7 @@ const specs = {
 
   social(ctx, current) {
     return ['Asignar a un asesor', 'social.assign', [
-      control('owner', 'Asesor', current.owner, select(ctx.data.advisors))
+      control('owner', 'Asesor', current.owner, select(advisorItems(ctx.data.advisors)))
     ], (data) => ({ threadId: current.id, expectedVersion: current.version, owner: value(data,'owner') })];
   },
   contact(ctx, current = {}) {
@@ -116,7 +124,7 @@ const specs = {
       control('phone', 'Teléfono internacional', current.phone, { type: 'tel', placeholder: '+58412…' }),
       control('organization', 'Empresa o inmobiliaria', current.organization, { max:140 }),
       control('preferredChannel', 'Canal preferido', current.preferredChannel, { items:contactChannels }),
-      control('owner', 'Responsable del contacto', current.owner, { items:ownerOptions }),
+      control('owner', 'Responsable del contacto', current.owner, { items:advisorItems(ownerOptions) }),
       `<fieldset class="full contact-roles"><legend>Perfil del cliente</legend>${contactRoles.map((role) =>
         control('role-'+role,title(role),current.roles?.includes(role),{ type:'checkbox' })).join('')}</fieldset>`
     ], (data) => ({
@@ -175,7 +183,7 @@ const specs = {
   schedule(ctx, current) {
     return [current.status === 'scheduled' ? 'Reagendar visita' : 'Agendar visita', 'visit.transition', [
       control('scheduledFor', 'Fecha y hora · Caracas', localTime(current.scheduledFor), { ...required, type: 'datetime-local' }),
-      control('owner', 'Responsable', current.owner, required)
+      control('owner', 'Responsable', current.owner, select(advisorItems([...new Set([...ctx.data.advisors, ...(current.owner ? [current.owner] : [])])])))
     ], (data) => ({ ...visitBase(current), status: 'scheduled', owner: value(data, 'owner'), scheduledFor: fromLocal(value(data,'scheduledFor')) })];
   },
   outcome(ctx, current) {
@@ -192,7 +200,7 @@ const specs = {
   },
   assign(ctx, current) {
     return ['Asignar caso', 'case.transition', [
-      control('owner', 'Responsable', undefined, required)
+      control('owner', 'Responsable', undefined, select(advisorItems(ctx.data.advisors)))
     ], (data) => ({ searchId: current.searchId, expectedVersion: current.version ?? 0, status: 'assigned', owner: value(data,'owner') })];
   },
   reply(ctx, current) {

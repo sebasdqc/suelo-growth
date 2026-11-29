@@ -9,12 +9,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Suelo CRM</title>
   <link rel="icon" href="../assets/suelo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="crm.css?v=login-layout">
+  <link rel="stylesheet" href="crm.css?v=nombres-carga">
   <link rel="stylesheet" href="../suite-switcher.css">
   <script type="module" src="crm.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Ir al contenido</a>
+  <p id="boot" class="boot" role="status">Cargando CRM…</p>
   <section id="login" class="login" hidden>
     <div class="login-layout">
       <nav class="suite-switcher" aria-label="Módulos de Suelo">
@@ -26,9 +27,10 @@
         <img src="../assets/suelo.svg" alt="Suelo" width="82" height="48">
         <h1>Acceder al CRM</h1>
         <label id="crm-login-email" hidden>Correo<input name="email" type="email" maxlength="254" autocomplete="username"></label>
-        <label>Clave de acceso<input name="token" type="password" maxlength="256" required autocomplete="current-password"></label>
+        <label><span id="crm-login-secret">Clave de acceso</span><input name="token" type="password" maxlength="256" required autocomplete="current-password"></label>
         <button class="button primary">Entrar</button>
         <p class="feedback" role="alert"></p>
+        <p id="crm-login-help" class="muted" hidden>¿Olvidaste tu contraseña? Pide a un administrador de Suelo que la restablezca.</p>
       </form>
     </div>
   </section>

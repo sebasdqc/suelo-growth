@@ -356,3 +356,9 @@ dialog h2{font-size:19px}
   .subtab{flex:1 1 auto;text-align:center}
   .role-badge{display:none}
 }
+
+/* Suite switcher y pulido visual unificado */
+.topbar{background:rgba(255,255,255,.92);backdrop-filter:blur(8px)}
+.nav-link,.button,.segments button{transition:background .15s,border-color .15s,color .15s,box-shadow .15s}
+.metric,.card,.table-card,.filters{box-shadow:0 1px 3px #17213a0a;transition:border-color .15s,box-shadow .15s}
+.metric:not(.featured):hover,.card:hover{border-color:#d6def2}

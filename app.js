@@ -1,4 +1,5 @@
 (() => {
+  const strategy = window.SueloStrategy;
   const { sources, cities, ages, date, rows, stages, integrationList, seoPages, aggregate } = window.SueloData;
   const { entries:kpiEntries, byId:kpis } = window.SueloKpis;
   const $ = (selector) => document.querySelector(selector);
@@ -11,6 +12,7 @@
     resumen: ['Resumen', 'Resumen de Growth', 'Rendimiento de adquisición y actividad del marketplace.', 'grid'],
     direccion: ['Dirección (CEO)', 'Resumen ejecutivo semanal', 'Cifras clave, ciclo semanal con Dirección, bloqueos y decisiones abiertas.', 'briefcase'],
     adquisicion: ['Adquisición', 'Adquisición', 'Origen, inversión, costo por etapa y umbrales de pausa por campaña.', 'trend'],
+    campanas: ['Campañas', 'Campañas de Growth', 'Objetivos, canales y calendario de lanzamiento.', 'target'],
     pauta: ['Pauta real', 'Pauta real', 'Informes de Meta Ads y Google Ads de solo lectura.', 'coin'],
     audiencias: ['Audiencias', 'Audiencias', 'Edad, origen y mercados de búsqueda en Venezuela.', 'users'],
     control: ['Control operativo', 'Control operativo', 'SLA de atención, semáforo de destinos, calidad de atribución y post-visita.', 'activity'],
@@ -27,7 +29,7 @@
   };
   const navGroups = [
     ['Rendimiento', ['resumen','direccion','adquisicion','pauta','seo','audiencias']],
-    ['Operación', ['control','oferta','embudos','revision','comunicaciones','contenido','plan','experimentos']],
+    ['Operación', ['control','oferta','plan','campanas','embudos','revision','comunicaciones','contenido','experimentos']],
     ['Configuración', ['integraciones','gobierno']],
   ];
   const path = {
@@ -66,7 +68,7 @@
     return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${path[name] || ''}</svg>`;
   }
 
-  const state = { segment:'clientes', period:28, channel:'todos', city:'todas', metric:'leads', demography:'meta', compare:false, campaignQuery:'', campaignSort:'leads' };
+  const state = { segment:'clientes', period:28, channel:'todos', city:'todas', metric:'leads', demography:'meta', compare:false, campaignQuery:'', campaignSort:'leads', campaignLayout:'cards' };
   const defaultGoals = { clientes:[2750, 900, 90], agentes:[950, 620, 95] };
   const actionStates = { pendiente:'Pendiente', curso:'En curso', resuelta:'Resuelta' };
   const growth = window.SueloGrowthStore;
@@ -341,6 +343,24 @@
       .sort((a,b) => b[state.campaignSort] - a[state.campaignSort]);
   }
 
+  const campaignScope = (record) => 'demo:' + state.segment + ':' + record.channel + ':' + strategy.key(record.name);
+
+  function campaignCard(record, index) {
+    const source = sources[record.channel];
+    return `<article class="card campaign-tile" style="--source:${source.color}" data-strategy="${campaignScope(record)}" data-strategy-title="${escapeHtml(record.name)}">
+      <header class="campaign-tile-heading"><span class="source-logo">${source.initials}</span><div>
+        <p class="card-note">${source.name}</p><h3><button type="button" class="table-button" data-campaign="${index}">${escapeHtml(record.name)}</button></h3>
+      </div></header>
+      <dl class="campaign-metrics">
+        <div><dt>Consultas</dt><dd>${fmt(record.leads)}</dd></div>
+        <div><dt>${resultLabel()}</dt><dd>${fmt(record.result)}</dd></div>
+        <div><dt>Inversión</dt><dd>${source.paid ? usd(record.spend) : '—'}</dd></div>
+      </dl>
+      ${strategy.brief(['objective','owner','next','considerations'])}
+      ${strategy.button()}
+    </article>`;
+  }
+
   function campaignTable(list, compact = false) {
     const records = campaignRows(list);
     const shown = compact ? records.slice(0, 5) : visibleCampaigns(records);
@@ -357,7 +377,18 @@
     }).join('');
     const sorts = { leads:'Consultas', spend:'Inversión', impressions:'Impresiones', clicks:'Clics', result:resultLabel() };
     const controls = compact ? '<a href="#adquisicion" class="link-button">Ver campañas</a>'
-      : `<div class="campaign-controls"><label>${icon('search')}<input id="campaign-query" type="search" aria-label="Buscar campañas" placeholder="Buscar campañas" value="${escapeHtml(state.campaignQuery)}"></label><select id="campaign-sort" aria-label="Ordenar campañas">${Object.entries(sorts).map(([field,label]) => `<option value="${field}" ${field === state.campaignSort ? 'selected' : ''}>${label}</option>`).join('')}</select></div>`;
+      : `<div class="campaign-controls"><label>${icon('search')}<input id="campaign-query" type="search" aria-label="Buscar campañas" placeholder="Buscar campañas" value="${escapeHtml(state.campaignQuery)}"></label><select id="campaign-sort" aria-label="Ordenar campañas">${Object.entries(sorts).map(([field,label]) => `<option value="${field}" ${field === state.campaignSort ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <div class="segments campaign-layout" role="group" aria-label="Presentación de campañas">
+          <button type="button" data-campaign-layout="cards" aria-pressed="${state.campaignLayout === 'cards'}">Tarjetas</button>
+          <button type="button" data-campaign-layout="table" aria-pressed="${state.campaignLayout === 'table'}">Tabla</button>
+        </div></div>`;
+    if (!compact && state.campaignLayout === 'cards') {
+      return `<section class="campaign-results" aria-labelledby="campaign-results-title">
+        <div class="card-head"><h2 id="campaign-results-title">Rendimiento por campaña</h2>${controls}</div>
+        <div class="campaign-grid">${shown.map((record) => campaignCard(record, records.indexOf(record))).join('')}</div>
+        <p class="campaign-results-count">${shown.length ? `${shown.length} de ${records.length} campañas u orígenes` : 'Sin campañas con estos filtros.'}</p>
+      </section>`;
+    }
     return table('Rendimiento por campaña', columns, content, compact ? '' : `${shown.length} de ${records.length} campañas u orígenes`, controls);
   }
 
@@ -522,7 +553,7 @@
       testFilterBtn.setAttribute('aria-pressed', String(excludeTests));
       testFilterBtn.textContent = excludeTests ? 'Pruebas excluidas' : 'Pruebas visibles';
     }
-    const showFilters = !['integraciones', 'pauta', 'experimentos', 'plan', 'comunicaciones', 'contenido', 'gobierno', 'oferta'].includes(page);
+    const showFilters = !['integraciones', 'pauta', 'experimentos', 'plan', 'comunicaciones', 'contenido', 'gobierno', 'oferta', 'campanas'].includes(page);
     $('#filters').hidden = !showFilters;
     $('#report-scope').hidden = !showFilters;
     $('#report-scope').textContent = rangeLabel() + ' · Comparación con ' + rangeLabel(state.period) + (excludeTests ? ' · Eventos de prueba excluidos' : ' · Incluyendo eventos de prueba (modo auditoría)');
@@ -539,7 +570,7 @@
               : 'Exportar CSV';
     $('#export span').textContent = exportLabel;
     $('#export').setAttribute('aria-label', exportLabel);
-    $('.demo-badge').hidden = ['pauta', 'experimentos', 'plan', 'comunicaciones', 'contenido', 'gobierno'].includes(page);
+    $('.demo-badge').hidden = ['pauta', 'experimentos', 'plan', 'comunicaciones', 'contenido', 'gobierno', 'campanas'].includes(page);
     if (page === 'seo') $('#channel').value = 'seo';
     else $('#channel').value = state.channel;
     $('#channel').disabled = page === 'seo';
@@ -567,6 +598,10 @@
       seo: () => seo(rows.filter((row) => row.segment === state.segment && row.channel === 'seo' && row.day < state.period && (state.city === 'todas' || row.city === state.city))),
       integraciones: () => integrations(),
     };
+    if (page === 'campanas') {
+      window.SueloCampaignPlan.mount($('#view'));
+      return;
+    }
     if (page === 'pauta') {
       window.SueloAds.mount($('#view'));
       return;
@@ -695,7 +730,7 @@
       ['Inversión', source.paid ? usd(record.spend) : '—'],
       ['Costo por conversión de pauta', source.paid ? usd(divide(record.spend, record.paidConversions)) : '—'],
     ];
-    showDialog(`<div class="stack"><h2>${record.name}</h2><div class="notice">${source.name} · ${rangeLabel()} · ${state.segment}</div><div>${content.map(([label, value]) => `<div class="source-line"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div></div>${closeButton()}`);
+    showDialog(`<div class="stack" data-strategy="${campaignScope(record)}" data-strategy-title="${escapeHtml(record.name)}"><h2>${escapeHtml(record.name)}</h2><div class="notice">${source.name} · ${rangeLabel()} · ${state.segment}</div><div>${content.map(([label, value]) => `<div class="source-line"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>${strategy.brief(['objective','owner','next','considerations'])}${strategy.button()}</div>${closeButton()}`);
   }
 
   let toastTimer;
@@ -834,6 +869,11 @@
     if (button.dataset.editAction) showReviewAction(button.dataset.editAction);
     if (button.dataset.action === 'close') $('#dialog').close();
     if (button.dataset.source) showSource(button.dataset.source);
+    if (button.dataset.campaignLayout) {
+      state.campaignLayout = button.dataset.campaignLayout;
+      $('#campaign-report').innerHTML = campaignTable(filterRows());
+      $(`[data-campaign-layout="${state.campaignLayout}"]`).focus();
+    }
     if (button.dataset.campaign !== undefined) showCampaign(Number(button.dataset.campaign));
   });
   $('#dialog').addEventListener('submit', async (event) => {

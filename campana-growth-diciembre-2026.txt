@@ -1,0 +1,80 @@
+CAMPAÑA DE GROWTH DE SUELO
+1 AL 31 DE DICIEMBRE DE 2026
+
+Nombre de trabajo · «Encuentra tu próximo alquiler con Suelo».
+
+OBJETIVO Y PÚBLICO
+
+Durante diciembre vamos a probar si Suelo puede captar a personas que buscan alquilar, ofrecerles un inmueble vigente y convertir esa búsqueda en una visita realizada y confirmada. El mes completo incluye preparación, contenido orgánico, pruebas, pauta en los destinos aprobados, seguimiento comercial y cierre. Cada canal empieza a gastar cuando su recorrido funciona y el equipo puede atender la demanda.
+
+El segmento provisional es apartamentos en alquiler en Chacao. Durante la primera semana lo compararemos con uno o dos candidatos usando búsquedas recientes, oferta vigente por rango de precio, agentes disponibles y cupos de visita. La decisión debe dejar por escrito la zona, el tipo de inmueble, el rango que podemos cubrir y el inventario que el equipo puede ofrecer. El público secundario son propietarios, agentes e inmobiliarias que puedan reforzar la oferta de ese mismo segmento. Su captación tendrá mensajes y métricas propios.
+
+MENSAJE Y RECORRIDO
+
+La promesa central es «Cuéntanos qué estás buscando y te ayudamos a revisar opciones». La persona puede explorar un listado o abrir una conversación. Si ya tiene una ficha, el equipo retoma esa referencia. Si está buscando, recoge los criterios que falten y le ofrece una opción cuando pueda confirmar su vigencia. El asesor valida condiciones y coordina la visita. Comercial registra si la visita se realizó, se canceló, se reagendó o quedó pendiente.
+
+La comunicación será directa, de tú y con un siguiente paso claro. Precio, moneda, período de alquiler, disponibilidad y formas de pago se confirman por inmueble. Cuando la persona pide una visita, el mensaje recoge su horario preferido y explica que el asesor confirmará la cita.
+
+META ADS
+
+La primera campaña será una prueba de captación hacia el WhatsApp de Suelo que ya atiende Kapso. Prepararemos una campaña, un conjunto inicial y dos anuncios con el mismo destino y llamada a la acción. Revisaremos en Ads Manager la opción de optimizar por conversaciones y la categoría de vivienda que corresponda.
+
+- Anuncio A, búsqueda por zona. «¿Buscas apartamento en alquiler en Chacao? Escríbenos y te ayudamos a revisar opciones según lo que necesitas». El chat arranca con la zona y el tipo de inmueble cuando ese contexto esté disponible.
+- Anuncio B, ficha específica. «¿Te interesa este apartamento en alquiler en [subzona]? Escríbenos para consultar disponibilidad o solicitar una visita». Usará fotos autorizadas de la ficha, su código y un asesor asignado. Si la ficha deja de estar disponible, se pausa esa pieza.
+- Producción. Dos conceptos, cada uno en versión vertical y cuadrada. Cada pieza se entrega con texto principal, título, CTA, mensaje de entrada y vista previa revisada. Comercial aprueba la ficha y las condiciones. Growth revisa que la creatividad y el chat hagan la misma promesa.
+
+GOOGLE ADS
+
+Prepararemos una campaña de Search sin marca para el mismo segmento. El borrador de Chacao ya tiene un anuncio adaptable con 10 titulares, 4 descripciones y 8 palabras clave en concordancia exacta y de frase. Revisaremos términos negativos como «alquiler vacacional», «por día», «oficinas» y «apartamentos en venta» según el alcance aprobado.
+
+El destino será un listado móvil que muestre oferta del segmento y permita completar una consulta. Producto y Tecnología deben probar que la ficha, sus condiciones y la acción de contacto son coherentes, y que el asesor recibe la referencia correcta. El clic de contacto se mide como señal de diagnóstico. Usaremos la consulta efectivamente recibida como señal de conversión cuando su registro esté validado. Search tendrá su propio tramo y corte de resultados.
+
+CONTENIDO, OFERTA Y MENSAJERÍA
+
+El contenido orgánico acompaña todo el mes. Las piezas propuestas son una guía para buscar por zona y presupuesto, una publicación sobre qué confirmar antes de visitar, un Reel de la zona o de una ficha autorizada, historias para resolver preguntas frecuentes, una publicación para propietarios y agentes sobre cómo incorporar oferta, y avisos de atención para fin de año. Cada pieza tendrá audiencia, CTA, destino revisado, responsable y fecha. Los enlaces usarán una referencia de origen cuando se pueda conservar.
+
+WhatsApp sigue en Kapso. En Instagram probaremos Manychat con una entrada controlada. AI Step recoge y confirma criterios de búsqueda. AI Replies contesta preguntas generales con los textos aprobados de Suelo. Una visita, un reclamo, una solicitud de atención humana o un dato decisivo por verificar pasan al asesor con el contexto. Messenger se prueba por separado. En cada bandeja debe haber una sola bienvenida, un titular, un suplente y un modo de recuperar el caso si falla el bot o el registro. Comercial mantiene la lista de fichas aptas y confirma la agenda por turno.
+
+CALENDARIO Y ENTREGABLES
+
+1–6 de diciembre. Growth y Comercial comparan candidatos y cruzan búsquedas recientes con el inventario. Operaciones estima consultas que puede atender y cupos de visita. Dirección designa responsables y confirma quién tiene acceso de edición a Meta y Google. Entrega de la semana · acta del segmento, candidato de respaldo, inventario apto, rango de precio, turnos y responsables.
+
+7–13 de diciembre. Growth termina los anuncios y el calendario orgánico. Comercial aprueba las fotos y la vigencia de las fichas. Producto y Tecnología revisan la página móvil, el contacto y el rastreo. Operaciones prueba WhatsApp e Instagram con casos controlados. Entrega de la semana · cuatro piezas de Meta, borrador de Search, respuestas configurables, enlaces etiquetados y matriz de pruebas por destino.
+
+14–20 de diciembre. Si la ruta pasa la prueba y Dirección aprueba el gasto, Growth activa el primer tramo de Meta a WhatsApp. Se comprueba la primera conversación real, su asignación y el contexto que llega al asesor. Search puede iniciar su propio tramo si la web ya está lista y hay capacidad. Entrega de la semana · corte diario por anuncio con gasto, consultas, búsquedas pertinentes, tiempos de atención y motivos de pérdida.
+
+21–27 de diciembre. Growth revisa qué consultas fueron atendibles, qué términos de Search trajeron demanda pertinente si el canal está activo y dónde se pierde el avance. Comercial retira las fichas vencidas y confirma visitas. Operaciones publica la cobertura efectiva de fin de año. Entrega de la semana · ajustes registrados, agenda reconciliada y decisión de mantener, reducir o pausar cada destino según sus turnos.
+
+28–31 de diciembre. Cerrar gasto, registrar el estado de citas vencidas y separar las visitas realizadas de las búsquedas que todavía pueden convertir en enero. Entrega final · informe de diciembre, inventario actualizado, incidencias resueltas o asignadas y decisión para enero por destino, con dueño y fecha de revisión.
+
+EXPERIMENTOS
+
+El primero es Meta A frente a Meta B. Queremos saber qué gana más búsquedas pertinentes por dólar, una promesa de ayuda por zona o una ficha concreta. Mantendremos el segmento, destino y criterio de calificación. Si hay volumen y presupuesto para una comparación controlada, la prepararemos antes del lanzamiento. Si las piezas reciben una entrega desigual o hay pocos casos, el corte será descriptivo y decidirá qué repetir.
+
+El segundo es el perfilado en WhatsApp. Prepararemos dos variantes, pedir los filtros juntos o solicitar un dato por turno. La métrica principal será el porcentaje de búsquedas elegibles que reciben una opción pertinente y vigente dentro del plazo acordado. También mediremos abandono y carga humana. En diciembre se puede probar el funcionamiento y levantar la línea base. La comparación con tráfico se activa cuando tengamos muestra suficiente y una regla de decisión definida.
+
+La prueba de web y SEO se concentra en el destino del piloto. Verificaremos en móvil el paso de listado a ficha y contacto, y en Search Console revisaremos las consultas, páginas y estado de indexación del grupo de URLs elegido. El entregable es una lista priorizada de correcciones y una medición inicial para comparar después.
+
+PRESUPUESTO, CONTROL Y MEDICIÓN
+
+Dirección debe aprobar el tope mensual, el tope del primer tramo y quién puede detener el gasto. Growth propone el monto con base en los días cubiertos, la capacidad para nuevas conversaciones, el costo observado o estimado por conversación y los cupos de visita. Con un presupuesto pequeño, concentramos la primera inversión en Meta a WhatsApp si pasa la prueba. Google conserva una asignación condicionada a su destino. En turnos con cobertura reducida, ajustamos el volumen a lo que Operaciones pueda atender. El presupuesto diario de Google es un promedio y el gasto acumulado se revisa contra el tope aprobado.
+
+La matriz de preparación registra por destino el anuncio o URL, las fichas, responsables, pruebas, incidencias y estado. El CRM conserva conversación, búsqueda, inmueble, origen cuando pueda comprobarse, responsable y avance comercial. El panel interno usa esos registros para el corte diario y la revisión semanal. Mientras llegan los accesos de API, Growth puede conciliar el gasto de Ads Manager y Google Ads con el CRM por campaña, período y moneda. Los casos de prueba se excluyen y el origen sin evidencia se reporta como desconocido.
+
+El embudo separa clic, conversación recibida, búsqueda pertinente, opción vigente, visita solicitada, cita agendada y visita realizada. La señal temprana es gasto dividido entre búsquedas pertinentes atribuibles. El resultado principal es la visita realizada y confirmada. El costo por visita usa gasto y visitas de la misma cohorte con su ventana de seguimiento cumplida. También revisaremos respuesta humana en plazo, casos sin dueño, vigencia de oferta y cobertura de estados de visita. Alcance, impresiones, CTR y CPC ayudan a ubicar el problema. El CAC requiere una adquisición definida y atribuible.
+
+DECISIÓN DE LANZAMIENTO Y CIERRE
+
+Antes de invertir, una prueba desde un móvil externo debe demostrar que el anuncio abre el destino correcto, la consulta llega una sola vez, el asesor recibe el contexto y el caso puede avanzar hasta una visita de prueba. También se verifica fuera de horario, suplencia, pausa del bot y recuperación tras un fallo. Si se rompe la recepción, vence una ficha anunciada o la cola rebasa la capacidad acordada, Growth pausa la pieza o el destino afectado y repite la prueba antes de reanudar.
+
+En el escenario conservador, diciembre deja los activos listos, las rutas verificadas hasta donde permitan los accesos y una primera lectura orgánica. En el esperado, completamos un tramo pagado de Meta a WhatsApp y obtenemos una primera línea base de calidad y costo. Si superamos lo esperado y ambas rutas tienen cobertura, recogemos una línea base separada para Search y usamos las cohortes maduras para decidir la inversión de enero. El cierre debe responder con evidencia qué segmento seguir atendiendo, qué mensaje produjo mejores consultas, dónde se perdió la mayor parte de los casos y qué corregiremos primero.
+
+REFERENCIAS
+
+- Plan operativo de Growth · plan-growth-marketing-suelo.md
+- Borradores de Meta y Google · guia-primeras-campanas-google-meta-suelo.md
+- Guía de Manychat · crm-pilot/instagram-manychat.md
+- Comunicaciones del panel · https://sebasdqc.github.io/suelo-growth/#comunicaciones
+- Configuración de Meta a WhatsApp · https://en-gb.facebook.com/business/learn/video/whatsapp-ads-that-click-to-message
+- Acciones de conversión de Google Ads · https://support.google.com/google-ads/answer/11461796
+- Presupuesto de Google Ads · https://support.google.com/google-ads/answer/2375420

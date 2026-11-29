@@ -1,4 +1,4 @@
-import { escape as e, timeLabel, title } from './forms.js';
+import { escape as e, personName, timeLabel, title } from './forms.js';
 
 const sections = [
   ['resumen','Resumen'], ['busquedas','Búsquedas'], ['conversaciones','Conversaciones'],
@@ -66,7 +66,7 @@ function profileData(data, id) {
     }))),
     ...threads.map((thread) => ({ label:`Última entrada de ${title(thread.channel)}`, at:thread.latestAt,
       action:'social-detail', ref:thread.id })),
-    ...notes.map((note) => ({ label:'Nota interna añadida', at:note.at, detail:note.actor }))
+    ...notes.map((note) => ({ label:'Nota interna añadida', at:note.at, detail:personName(note.actor) }))
   ].sort(newest('at'));
   const activityAt = timestamps([
     ...threads.map((item) => item.latestAt),
@@ -126,7 +126,7 @@ export function contactProfile(data, id, section, { button, chip, table, stageLa
   const searchTable = (entries, caption, empty) => table(caption,
     ['Operación y zona','Tipo','Presupuesto','Estado','Responsable','Canal y origen',''],
     entries.map((item) => [e(searchTitle(item)),e(title(item.criteria.propertyType)),e(budget(item)),
-      chip(item.state),e(caseById.get(item.caseId)?.owner ?? 'Sin asignar'),
+      chip(item.state),e(personName(caseById.get(item.caseId)?.owner) ?? 'Sin asignar'),
       `<strong>${e(title(item.channel))}</strong><small class="profile-cell-detail">${e(title(item.source))}${item.sourceRef ? ` · ${e(item.sourceRef)}` : ''}</small>`,
       button('search-detail','Ver búsqueda',item.id)]),empty);
 
@@ -140,7 +140,7 @@ export function contactProfile(data, id, section, { button, chip, table, stageLa
         <a href="${contactHref(id,'seguimiento')}"><strong>${tasks.length}</strong><span>Tareas pendientes</span></a>
       </div>
       ${panel(!next && overdue ? 'Visita pendiente de resultado' : 'Próxima visita', visit ? `<div class="profile-next"><div><strong>${e(timeLabel(visit.scheduledFor))}</strong>
-        <p class="muted">${e(visit.propertyId)} · ${e(visit.owner ?? 'Sin responsable')}</p></div>${button('visit-detail','Ver visita',visit.id)}</div>`
+        <p class="muted">${e(visit.propertyId)} · ${e(personName(visit.owner) ?? 'Sin responsable')}</p></div>${button('visit-detail','Ver visita',visit.id)}</div>`
         : '<p class="profile-empty">Sin visitas próximas confirmadas.</p>')}
       ${panel('Búsquedas activas',active.length ? `<ul class="profile-searches">${active.slice(0,3).map((item) =>
         `<li><div><strong>${e(searchTitle(item))}</strong><p>${e([
@@ -158,19 +158,19 @@ export function contactProfile(data, id, section, { button, chip, table, stageLa
     conversaciones() {
       return table('Conversaciones vinculadas',['Canal','Etapa','Responsable','Última entrada · Caracas','Mensajes',''],
         threads.map((item) => [e(title(item.channel)),
-          `<span class="chip">${e(stageLabel(item))}</span>`,e(item.owner ?? 'Sin asignar'),e(timeLabel(item.latestAt)),item.count,
+          `<span class="chip">${e(stageLabel(item))}</span>`,e(personName(item.owner) ?? 'Sin asignar'),e(timeLabel(item.latestAt)),item.count,
           button('social-detail',item.channel === 'whatsapp' ? 'Ver conversación' : 'Leer mensajes',item.id)]),
         'Todavía no hay conversaciones vinculadas a esta ficha.');
     },
     visitas() {
       return table('Visitas del cliente',['Inmueble','Estado','Fecha y hora · Caracas','Responsable','Resultado · Caracas',''],
-        visits.map((item) => [e(item.propertyId),chip(item.status),e(timeLabel(item.scheduledFor)),e(item.owner ?? 'Sin asignar'),
+        visits.map((item) => [e(item.propertyId),chip(item.status),e(timeLabel(item.scheduledFor)),e(personName(item.owner) ?? 'Sin asignar'),
           e(timeLabel(item.completedAt)),button('visit-detail','Ver visita',item.id)]),'No hay visitas registradas.');
     },
     seguimiento() {
       const caseTable = table('Casos de atención',['Búsqueda','Etapa','Responsable','Traspaso · Caracas',''],
         cases.map((item) => [e(searchRef(item.searchId)),threadByCase.has(item.id) ? e(stageLabel(threadByCase.get(item.id))) : chip(item.state),
-          e(item.owner ?? 'Sin asignar'),e(timeLabel(item.handoffAt)),button('case-detail','Ver caso',item.id)]),
+          e(personName(item.owner) ?? 'Sin asignar'),e(timeLabel(item.handoffAt)),button('case-detail','Ver caso',item.id)]),
         'No hay casos de atención.');
       const taskList = tasks.length ? `<ul class="profile-tasks">${tasks.map((item) => {
         const action = item.kind === 'visit_result' ? 'visit-detail' : item.kind === 'assignment' ? 'case-detail' : 'search-detail';
@@ -178,7 +178,7 @@ export function contactProfile(data, id, section, { button, chip, table, stageLa
       }).join('')}</ul>` : '<p class="profile-empty">No hay tareas pendientes registradas.</p>';
       return caseTable + panel('Tareas automáticas',taskList)
         + panel('Notas internas',notes.length ? notes.map((item) => `<article class="profile-note">
-          <p>${e(item.body)}</p><small>${e(item.actor)} · ${e(timeLabel(item.at))} · ${item.searchId ? e(searchRef(item.searchId)) : 'Ficha del cliente'}</small></article>`).join('')
+          <p>${e(item.body)}</p><small>${e(personName(item.actor))} · ${e(timeLabel(item.at))} · ${item.searchId ? e(searchRef(item.searchId)) : 'Ficha del cliente'}</small></article>`).join('')
           : '<p class="profile-empty">No hay notas internas.</p>',button('contact-note-form','Añadir nota',id))
         + panel('Historial de actividad',eventsList(events,button,chip));
     },
@@ -214,7 +214,7 @@ export function contactProfile(data, id, section, { button, chip, table, stageLa
         ${panel('Datos de contacto',fields([
           ['Correo',channelLink('mailto',contact.email)], ['Teléfono',channelLink('tel',contact.phone)],
           ['Canal preferido',contact.preferredChannel ? e(channelName(contact.preferredChannel)) : undefined],
-          ['Responsable del contacto',contact.owner ? e(contact.owner) : 'Sin asignar']
+          ['Responsable del contacto',contact.owner ? e(personName(contact.owner)) : 'Sin asignar']
         ]))}
         ${panel('Registro',fields([
           ['Primer origen registrado',firstOrigin ? e([title(firstOrigin.source),firstOrigin.ref].filter(Boolean).join(' · ')) : 'Desconocido'],

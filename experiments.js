@@ -1,4 +1,5 @@
 (() => {
+  const strategy = window.SueloStrategy;
   const storageKey = 'suelo-growth-experiments';
   const states = {
     borrador: 'Borrador', programado: 'Programado', activo: 'En curso',
@@ -49,16 +50,18 @@
 
   function card(record) {
     const window = [record.start, record.end].filter(Boolean).join(' → ');
-    return `<article class="card experiment-card">
-      <div class="card-head"><div><h2>${escape(record.title)}</h2><p class="card-note">${[record.segment, record.channel, record.owner, window].filter(Boolean).map(escape).join(' · ')}</p></div><span class="chip ${record.state === 'evaluado' ? 'green' : ''}">${states[record.state] || states.borrador}</span></div>
-      <p class="experiment-hypothesis">${escape(record.hypothesis)}</p>
-      <dl class="experiment-design"><div><dt>Control</dt><dd>${escape(record.control)}</dd></div><div><dt>Variante</dt><dd>${escape(record.variant)}</dd></div></dl>
-      <p class="card-note"><strong>Métrica principal</strong> · ${escape(record.metric)}</p>
-      <p class="card-note"><strong>Criterio de éxito</strong> · ${escape(record.criterion)}</p>
+    return `<article class="card experiment-card" data-strategy="experiment:${escape(record.id)}" data-strategy-title="${escape(record.title)}">
+      <div class="card-head"><div><h2 data-strategy-field="title">${escape(record.title)}</h2><p class="card-note">${[record.segment, record.channel, record.owner, window].filter(Boolean).map(escape).join(' · ')}</p></div><span class="chip ${record.state === 'evaluado' ? 'green' : ''}">${states[record.state] || states.borrador}</span></div>
+      <p class="experiment-hypothesis" data-strategy-field="hypothesis">${escape(record.hypothesis)}</p>
+      <dl class="experiment-design"><div><dt>Control</dt><dd data-strategy-field="control">${escape(record.control)}</dd></div><div><dt>Variante</dt><dd data-strategy-field="variant">${escape(record.variant)}</dd></div></dl>
+      <p class="card-note"><strong>Métrica principal</strong> · <span data-strategy-field="metric">${escape(record.metric)}</span></p>
+      <p class="card-note"><strong>Criterio de éxito</strong> · <span data-strategy-field="acceptance">${escape(record.criterion)}</span></p>
       ${record.guardrail ? `<p class="card-note"><strong>Indicadores a vigilar</strong> · ${escape(record.guardrail)}</p>` : ''}
       ${resultMarkup(record)}
       ${record.decision ? `<p class="experiment-decision"><strong>Decisión</strong> · ${escape(record.decision)}</p>` : ''}
-      <button class="button secondary" type="button" data-edit-experiment="${escape(record.id)}">Editar experimento</button>
+      ${strategy.brief(['considerations'])}
+      ${strategy.button()}
+      <button class="button secondary" type="button" data-edit-experiment="${escape(record.id)}">Editar registro local</button>
     </article>`;
   }
 

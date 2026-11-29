@@ -1,4 +1,5 @@
 (() => {
+  const strategy = window.SueloStrategy;
   const scenarios = ['Conservador', 'Esperado', 'Sobre expectativas'];
   const phases = [
     {
@@ -107,24 +108,30 @@
     </tr>`;
   }
 
+  function phaseScope(index = phaseIndex) {
+    return 'plan:' + strategy.key(phases[index].period);
+  }
+
   function execution(phase) {
     return `<section class="stack" id="plan-stage" aria-labelledby="plan-stage-title">
-        <article class="card plan-intro">
+        <article class="card plan-intro" data-strategy="${phaseScope()}" data-strategy-title="${phase.period}">
           <div class="plan-intro-main">
             <p class="plan-date">${phase.period}</p>
-            <h2 id="plan-stage-title">${phase.name}</h2>
-            <p>${phase.goal}</p>
+            <h2 id="plan-stage-title" data-strategy-field="title">${phase.name}</h2>
+            <p class="plan-goal" data-strategy-field="objective">${phase.goal}</p>
+            ${strategy.button()}
           </div>
-          <aside class="plan-launch"><h3>${phase.decision}</h3><p>${phase.gate}</p></aside>
+          <aside class="plan-launch"><h3>${phase.decision}</h3><p data-strategy-field="decision">${phase.gate}</p></aside>
         </article>
         <section class="card plan-sequence" aria-labelledby="plan-sequence-title">
           <div class="card-head"><h2 id="plan-sequence-title">${phase.route}</h2><button class="link-button" type="button" data-plan-scroll>Ver escenarios</button></div>
           <ol class="plan-step-list" role="list">${phase.steps.map(([name,owner,acceptance,task], index) => `<li class="plan-step">
             <span class="plan-step-number" aria-hidden="true">${index + 1}</span>
-            <div class="plan-step-body">
-              <div><h3>${name}</h3><p class="card-note">${owner}</p></div>
-              <p>${task}</p>
-              <div class="plan-step-output"><strong>Listo cuando tengamos</strong><p>${acceptance}</p></div>
+            <div class="plan-step-body" data-strategy="${phaseScope()}:step-${index + 1}" data-strategy-title="${phase.period} · ${name}">
+              <div><h3 data-strategy-field="title">${name}</h3><p class="card-note" data-strategy-field="owner">${owner}</p></div>
+              <p data-strategy-field="task">${task}</p>
+              <div class="plan-step-output"><strong>Listo cuando tengamos</strong><p data-strategy-field="acceptance">${acceptance}</p></div>
+              ${strategy.button()}
             </div>
           </li>`).join('')}</ol>
         </section>
@@ -145,7 +152,11 @@
           <div><span>Medios estimados</span><strong>US$ ${decimal.format(selected.spend)}</strong></div>
         </div>
         ${risk}
-        <p class="plan-decision"><strong>Decisión con este escenario.</strong> ${phase.options[scenarioIndex][4]}</p>
+        <div class="plan-decision" data-strategy="${phaseScope()}:scenario-${scenarioIndex + 1}" data-strategy-title="${phase.period} · ${scenarios[scenarioIndex]}">
+          <strong>Decisión con este escenario</strong>
+          <p data-strategy-field="decision">${phase.options[scenarioIndex][4]}</p>
+          ${strategy.button()}
+        </div>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Comparación de escenarios semanales"><table>
           <thead><tr><th scope="col">Escenario</th><th scope="col">Volumen vs. base</th><th scope="col">Opción vigente</th><th scope="col">Primera visita</th><th scope="col">Costo vs. base</th><th scope="col">Búsquedas atendibles</th><th scope="col">Con opción</th><th scope="col">Con visita</th><th scope="col">Medios</th></tr></thead>
           <tbody>${phase.options.map(projectionRow).join('')}</tbody>
@@ -157,13 +168,19 @@
   function mount(host) {
     const planDocument = document.querySelector('meta[name="suelo-static-preview"]') ? 'plan-growth-2027.html' : 'plan-growth-2027.md';
     host.innerHTML = `<div class="stack growth-plan">
-      <div class="notice"><strong>Plan por etapas.</strong> Las fechas ordenan el trabajo. La cobertura, la medición y el costo determinan cuándo se libera el siguiente tramo.</div>
+      <section class="plan-overview" data-strategy="plan:general" data-strategy-title="Plan de Growth">
+        <div>
+          <h2>De la primera visita a la expansión</h2>
+          <p data-strategy-field="approach">Las fechas ordenan el trabajo. La cobertura, la medición y el costo determinan cuándo se libera el siguiente tramo.</p>
+        </div>
+        ${strategy.button('Comentar o editar el plan')}
+      </section>
       <div class="plan-phases" role="group" aria-label="Ventana de planificación">
-        ${phases.map((phase,index) => `<button type="button" class="button secondary" data-plan-phase="${index}" aria-pressed="${index === phaseIndex}">${phase.period}</button>`).join('')}
+        ${phases.map((phase,index) => `<button type="button" class="button secondary" data-plan-phase="${index}" data-strategy="${phaseScope(index)}" aria-pressed="${index === phaseIndex}"><span>${phase.period}</span><strong data-strategy-field="title">${phase.name}</strong></button>`).join('')}
       </div>
       <div id="plan-execution"></div>
-      <section class="card">
-        <div class="card-head"><div><h2>Supuestos de referencia</h2><p class="card-note">Sustituye los ejemplos por la línea base real de Suelo. El monto de medios es una estimación de planificación.</p></div><a class="link-button" href="${planDocument}" target="_blank" rel="noopener">Plan completo</a></div>
+      <section class="card" data-strategy="plan:assumptions" data-strategy-title="Supuestos de referencia">
+        <div class="card-head"><div><h2>Supuestos de referencia</h2><p class="card-note" data-strategy-field="guidelines">Sustituye los ejemplos por la línea base real de Suelo. El monto de medios es una estimación de planificación.</p></div><a class="link-button" href="${planDocument}" target="_blank" rel="noopener">Plan completo</a></div>
         <form class="plan-inputs">
           <label>Búsquedas pertinentes por semana<input name="base" type="number" min="0" max="1000000" step="1" value="${input.base}" required></label>
           <label>Costo por búsqueda de pauta · US$<input name="cost" type="number" min="0" max="10000" step="0.01" value="${input.cost}" required></label>
@@ -173,15 +190,17 @@
           <label>Tope semanal de medios · US$<input name="budget" type="number" min="0" max="10000000" step="0.01" placeholder="Opcional" value="${input.budget ?? ''}"></label>
           <button type="submit" class="button">Actualizar escenarios</button>
         </form>
+        ${strategy.brief(['considerations'])}
+        ${strategy.button()}
       </section>
       <div id="plan-content"></div>
-      <section class="card plan-guardrails">
+      <section class="card plan-guardrails" data-strategy="plan:review" data-strategy-title="Revisión y capacidad">
         <h2>Revisión y capacidad</h2>
-        <ul><li>Durante el lanzamiento, revisar gasto, recepción, inventario y cola a diario.</li>
-        <li>Con cobertura o evidencia insuficiente, operar en el escenario conservador. Considerar el superior cuando volumen, opciones y primeras visitas alcanzan su referencia y el costo y la capacidad se sostienen.</li>
-        <li>Para liberar un tramo, revisar al menos dos cohortes maduras y los mínimos acordados de cobertura, respuesta y atribución.</li>
-        <li>Pausar el destino afectado si falla la recepción, queda oferta vencida en pauta o se excede la capacidad de atención.</li>
-        <li>Al cerrar cada trimestre, documentar la etapa real, el presupuesto siguiente y los responsables.</li></ul>
+        <ul><li data-strategy-field="daily">Durante el lanzamiento, revisar gasto, recepción, inventario y cola a diario.</li>
+        <li data-strategy-field="capacity">Con cobertura o evidencia insuficiente, operar en el escenario conservador. Considerar el superior cuando volumen, opciones y primeras visitas alcanzan su referencia y el costo y la capacidad se sostienen.</li>
+        <li data-strategy-field="release">Para liberar un tramo, revisar al menos dos cohortes maduras y los mínimos acordados de cobertura, respuesta y atribución.</li>
+        <li data-strategy-field="pause">Pausar el destino afectado si falla la recepción, queda oferta vencida en pauta o se excede la capacidad de atención.</li>
+        <li data-strategy-field="quarter">Al cerrar cada trimestre, documentar la etapa real, el presupuesto siguiente y los responsables.</li></ul>
         <details class="kpi-entry plan-diagnostics">
           <summary>Qué revisar cuando el embudo se frena</summary>
           <dl class="plan-work">
@@ -191,6 +210,7 @@
             <div><dt>Costo y capacidad</dt><dd>Si empeora el tramo incremental, volver al último volumen atendible y recalibrar después de madurar las cohortes.</dd></div>
           </dl>
         </details>
+        ${strategy.button()}
       </section>
     </div>`;
     const content = host.querySelector('#plan-content');

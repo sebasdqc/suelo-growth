@@ -1,5 +1,5 @@
 import { cloudDemo, crmRequest, pilotPage } from '../crm-pilot/pilot-api.mjs';
-import { control, escape as e, formSpec, rangeStart, timeLabel, title, visitBase } from './forms.js';
+import { advisorItems, control, escape as e, formSpec, personName, rangeStart, setPeople, timeLabel, title, visitBase } from './forms.js';
 
 import { gridColumn as col, recordGrid } from './grid.js';
 import { contactHref, contactProfile, contactRoute, timelineLabels } from './contact-view.js';
@@ -43,7 +43,7 @@ class ApiError extends Error {
   constructor(status, code) { super(code); this.status = status; }
 }
 const errors = {
-  unauthorized: 'La clave es incorrecta o la sesión terminó.',
+  unauthorized: cloudDemo ? 'El correo o la contraseña no son correctos, o la sesión terminó.' : 'La clave es incorrecta o la sesión terminó.',
   forbidden: 'Tu rol no tiene permiso para esta acción.',
   rate_limited: 'Espera un minuto antes de volver a intentar.',
   version_conflict: 'Otro cambio actualizó este registro. Cierra el formulario y vuelve a abrirlo.',
@@ -89,11 +89,24 @@ function message(error) {
   return errors[error.message] || (error instanceof ApiError ? 'Revisa los datos e intenta de nuevo.' : error.message);
 }
 
+// Indicador de carga: aparece si una consulta tarda más de 150 ms.
+let pending = 0;
+let busyTimer;
+function busy(active) {
+  pending = Math.max(0, pending + (active ? 1 : -1));
+  clearTimeout(busyTimer);
+  if (pending) busyTimer = setTimeout(() => { document.body.classList.add('is-loading'); $('#main').ariaBusy = 'true'; }, 150);
+  else { document.body.classList.remove('is-loading'); $('#main').ariaBusy = 'false'; }
+}
+
 async function api(path, payload) {
-  const response = await crmRequest(path, payload);
-  const result = await response.json();
-  if (!response.ok) throw new ApiError(response.status, result.error);
-  return result;
+  busy(true);
+  try {
+    const response = await crmRequest(path, payload);
+    const result = await response.json();
+    if (!response.ok) throw new ApiError(response.status, result.error);
+    return result;
+  } finally { busy(false); }
 }
 
 function notify(text, error = false) {
@@ -111,20 +124,38 @@ function loginMode() {
   preview = undefined;
   report = undefined;
   $('#shell').hidden = true;
+  $('#boot').hidden = true;
   $('#view').replaceChildren();
   $('#login').hidden = false;
   const email = $('#crm-login-email');
   email.hidden = !cloudDemo;
   email.querySelector('input').required = cloudDemo;
+  $('#crm-login-help').hidden = !cloudDemo;
+  if (cloudDemo) $('#crm-login-secret').textContent = 'Contraseña';
   if ($('#dialog').open) $('#dialog').close();
   $('#login-form [name=' + (cloudDemo ? 'email' : 'token') + ']').focus();
 }
 
+let loadedAt = 0;
+// Con la versión conocida, el servidor responde «sin cambios» sin reconstruir el registro.
+async function fetchSnapshot(head) {
+  const snapshot = await api(head === undefined ? '/api/snapshot' : `/api/snapshot?head=${encodeURIComponent(head)}`);
+  return snapshot.unchanged ? undefined : snapshot;
+}
+
+function useSnapshot(snapshot) {
+  data = snapshot;
+  loadedAt = Date.now();
+  setPeople({ ...data.advisorNames, ...(session.operatorName ? { [session.operator]: session.operatorName } : {}) });
+  $('#operator').textContent = personName(session.operator);
+}
+
+// La sesión se consulta al entrar; después basta con el registro.
 async function load() {
-  session = await api('/api/session');
-  data = session.role === 'analyst' ? {} : await api('/api/snapshot');
+  session ??= await api('/api/session');
+  useSnapshot(session.role === 'analyst' ? {} : await fetchSnapshot());
   $('#scope').textContent = session.demo ? 'Datos de demostración' : 'Operación local';
-  $('#operator').textContent = session.operator;
+  $('#boot').hidden = true;
   $('#login').hidden = true;
   $('#shell').hidden = false;
 }
@@ -166,6 +197,7 @@ const humanZone = (zone) => zone?.replaceAll('-',' ').replace(/^./,(initial) => 
 const zoneLabel = (item) => humanZone(item?.criteria?.zone);
 const fold = (value) => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 const dateColumn = (id,label,value,options) => col(id,label,value,{ ...options,render:(row) => e(timeLabel(value(row))) });
+const ownerColumn = (id,label,value) => col(id,label,(row) => personName(value(row)),{render:(row) => e(personName(value(row)) ?? 'Sin asignar')});
 const statusColumn = (id,label,value) => col(id,label,value,{render:(row) => chip(value(row))});
 const field = (id,label,extra = false) => col(id,label,(item) => item[id],{extra});
 const listingStatus = (item) => item.status === 'available' && Date.parse(item.verifiedUntil) <= Date.now() ? 'unverified' : item.status;
@@ -263,7 +295,7 @@ function socialCard(item) {
       ${allowedStages(item).length ? `<button type="button" class="board-grip" data-action="choose-stage" data-id="${e(item.id)}" aria-label="Mover a ${e(name)}" title="Arrastra o elige una etapa"><span aria-hidden="true">⠿</span></button>` : ''}
     </div>
     <dl class="conversation-meta">
-      <div><dt>Asesor</dt><dd>${e(item.owner ?? 'Sin asignar')}</dd></div>
+      <div><dt>Asesor</dt><dd>${e(personName(item.owner) ?? 'Sin asignar')}</dd></div>
       <div><dt>Última entrada</dt><dd>${e(timeLabel(item.latestAt))}</dd></div>
       ${needsReview && selectedView(inboxViews) === 'revision' ? `<div><dt>Por revisar</dt><dd>${e(needsReview)}</dd></div>` : ''}
       ${stageOrigin[item.stageSource] ? `<div><dt>Etapa actual</dt><dd>${stageOrigin[item.stageSource]}</dd></div>` : ''}
@@ -276,12 +308,12 @@ function standaloneCases(linked, scope) {
   if (scope === 'todas') return '';
   const cases = data.cases.filter((item) => !linked.has(item.id) && item.state !== 'resolved'
     && (scope !== 'mias' || item.owner === session.operator) && (scope !== 'sin_asignar' || !item.owner));
-  const rows = filtered(cases,(item) => `${rowSearchName(item.searchId)} ${item.owner ?? ''} ${item.id}`,{
+  const rows = filtered(cases,(item) => `${rowSearchName(item.searchId)} ${personName(item.owner) ?? ''} ${item.id}`,{
     channel:(item) => find('searches',item.searchId)?.channel
   });
   if (!rows.length && scope !== 'revision') return '';
   return `<section class="stack">${table('Casos sin conversación vinculada',['Búsqueda','Estado','Responsable',''],rows.map((item) => [
-    link('search-detail',rowSearchName(item.searchId),item.searchId),chip(item.state),e(item.owner ?? 'Sin asignar'),
+    link('search-detail',rowSearchName(item.searchId),item.searchId),chip(item.state),e(personName(item.owner) ?? 'Sin asignar'),
     button('case-detail','Abrir caso',item.id)
   ]),'No hay casos por revisar.')}
   ${scope === 'revision' ? '<div class="actions"><a class="button secondary" href="#entradas">Ver entradas de WhatsApp</a><a class="button secondary" href="#casos">Ver todos los casos</a></div>' : ''}</section>`;
@@ -291,7 +323,7 @@ const lists = {
   mensajes() {
     const threads = boardThreads();
     const scope = selectedView(inboxViews);
-    const rows = filtered(inboxSubset(threads,scope),(item) => `${threadName(item)} ${item.owner ?? ''} ${item.sourceRef ?? ''} ${item.threadRef ?? ''} ${zoneLabel(item.searchId && find('searches',item.searchId)) ?? ''}`,{status:stageOf,channel:threadChannel})
+    const rows = filtered(inboxSubset(threads,scope),(item) => `${threadName(item)} ${personName(item.owner) ?? ''} ${item.sourceRef ?? ''} ${item.threadRef ?? ''} ${zoneLabel(item.searchId && find('searches',item.searchId)) ?? ''}`,{status:stageOf,channel:threadChannel})
       .sort((a,b) => b.latestAt.localeCompare(a.latestAt));
     const linkedCases = new Set(threads.map(({caseId}) => caseId));
     const board = `
@@ -320,12 +352,12 @@ const lists = {
   casos() {
     return grid('Cola de atención',[
       col('contact','Contacto',(item) => personForSearch(item.searchId),{render:(item) => contactCell(item.searchId)}),
-      statusColumn('state','Estado',(item) => item.state),field('owner','Responsable'),
+      statusColumn('state','Estado',(item) => item.state),ownerColumn('owner','Responsable',(item) => item.owner),
       col('channel','Canal',(item) => title(find('searches',item.searchId)?.channel)),
       dateColumn('handoffAt','Traspaso',(item) => item.handoffAt),
       dateColumn('firstUsefulReplyAt','Primera respuesta útil',(item) => item.firstUsefulReplyAt),
       field('usefulReplyEvidence','Evidencia',true),col('reference','Referencia',(item) => shortId(item.id),{extra:true})
-    ],data.cases,(item) => `${rowSearchName(item.searchId)} ${item.owner ?? ''} ${item.id}`,
+    ],data.cases,(item) => `${rowSearchName(item.searchId)} ${personName(item.owner) ?? ''} ${item.id}`,
     (item) => button('case-detail','Abrir',item.id),'No hay casos con estos filtros.',{channel:(item) => find('searches',item.searchId)?.channel});
   },
   contactos() {
@@ -333,11 +365,11 @@ const lists = {
       col('name','Contacto',contactName,{render:(item) => contactLink(item.id,contactName(item))}),
       col('roles','Perfil',(item) => item.roles?.map(title).join(' · ')),
       field('email','Correo'),field('phone','Teléfono'),
-      field('owner','Responsable'),field('organization','Empresa o inmobiliaria',true),
+      ownerColumn('owner','Responsable',(item) => item.owner),field('organization','Empresa o inmobiliaria',true),
       col('searches','Búsquedas',(item) => data.searches.filter(({contactId}) => contactId === item.id).length),
       col('active','Búsquedas activas',(item) => data.searches.filter(({contactId,state}) => contactId === item.id && state === 'active').length),
       col('reference','Referencia',(item) => shortId(item.id),{extra:true})
-    ],data.contacts,(item) => `${contactName(item)} ${item.email ?? ''} ${item.phone ?? ''} ${item.organization ?? ''} ${item.owner ?? ''} ${item.roles?.map(title).join(' ') ?? ''} ${item.id}`,
+    ],data.contacts,(item) => `${contactName(item)} ${item.email ?? ''} ${item.phone ?? ''} ${item.organization ?? ''} ${personName(item.owner) ?? ''} ${item.roles?.map(title).join(' ') ?? ''} ${item.id}`,
     (item) => contactLink(item.id,'Ver ficha','button secondary'),'No hay contactos con estos filtros.');
   },
   busquedas() {
@@ -347,7 +379,7 @@ const lists = {
       col('propertyType','Tipo',(item) => item.criteria.propertyType),
       col('budget','Presupuesto',(item) => item.criteria.budgetMax != null || item.criteria.budgetMin != null ? Number(item.criteria.budgetMax ?? item.criteria.budgetMin) : undefined,{render:(item) => e(budget(item))}),
       col('channel','Canal',(item) => title(item.channel)),statusColumn('state','Estado',(item) => item.state),
-      col('owner','Responsable',(item) => find('cases',item.caseId)?.owner),
+      ownerColumn('owner','Responsable',(item) => find('cases',item.caseId)?.owner),
       col('source','Origen',(item) => title(item.source),{extra:true}),field('sourceRef','Ref. del anuncio',true),
       dateColumn('openedAt','Creada',(item) => item.openedAt,{extra:true}),
       dateColumn('qualifiedAt','Calificada',(item) => item.qualifiedAt,{extra:true}),
@@ -386,17 +418,17 @@ const lists = {
         dateColumn('scheduledFor','Fecha y hora · Caracas',(item) => item.scheduledFor),
         col('duration','Duración',(item) => item.scheduledFor ? item.durationMinutes ?? 30 : undefined,
           {render:(item) => item.scheduledFor ? `${e(item.durationMinutes ?? 30)} min` : '—'}),
-        statusColumn('status','Estado',(item) => item.status),field('owner','Responsable'),
+        statusColumn('status','Estado',(item) => item.status),ownerColumn('owner','Responsable',(item) => item.owner),
         col('calendar','Calendario',calendarLabel),col('booking','Enlace',(item) => bookingLinkLabel(item.id)),
         col('channel','Canal',(item) => title(find('searches',item.searchId)?.channel),{extra:true}),
         col('method','Método de reserva',(item) => !item.scheduledFor ? undefined : item.bookedByClient ? 'Cliente' : 'Equipo',{extra:true}),
         dateColumn('completedAt','Hora efectiva',(item) => item.completedAt,{extra:true}),
         field('evidence','Evidencia',true),col('reference','Referencia',(item) => shortId(item.id),{extra:true})
-      ],visits,(item) => `${rowSearchName(item.searchId)} ${zoneLabel(find('searches',item.searchId)) ?? ''} ${item.propertyId} ${item.owner ?? ''} ${item.id}`,
+      ],visits,(item) => `${rowSearchName(item.searchId)} ${zoneLabel(find('searches',item.searchId)) ?? ''} ${item.propertyId} ${personName(item.owner) ?? ''} ${item.id}`,
       (item) => button('visit-detail','Abrir',item.id),'No hay visitas con estos filtros.',{channel:(item) => find('searches',item.searchId)?.channel})}
       <details class="card agenda-settings"><summary>Disponibilidad y calendarios</summary>
-        <p class="muted">${data.calendarOwners.length ? 'Google Calendar: '+e(data.calendarOwners.join(', ')) : 'Disponibilidad local e invitación .ics'}</p>
-        <div class="actions">${advisors.map((owner) => button('availability-form',owner,owner)).join('')}</div>
+        <p class="muted">${data.calendarOwners.length ? 'Google Calendar: '+e(data.calendarOwners.map(personName).join(', ')) : 'Disponibilidad local e invitación .ics'}</p>
+        <div class="actions">${advisors.map((owner) => button('availability-form',personName(owner),owner)).join('')}</div>
       </details></div>`;
   }
 };
@@ -418,13 +450,13 @@ function filters() {
   const canOwn = hasChannel;
   const owners = [...new Set([
     ...data.advisors, ...(view === 'agenda' ? data.visits : data.cases).map(({owner}) => owner).filter(Boolean)
-  ])].sort((a,b) => a.localeCompare(b,'es'));
+  ])].map((id) => [id,personName(id)]).sort((a,b) => a[1].localeCompare(b[1],'es'));
   const inboxChannels = ['instagram','messenger','whatsapp','manual',...(session.demo ? Object.entries(simulationChannel).map(([mode,label]) => [`demo_${mode}`,label]) : [])];
   return `<div class="filters list-filters">
     <label>Buscar<input id="filter-text" data-filter="text" type="search" maxlength="120" placeholder="Nombre, referencia o zona" value="${e(selected.text)}"></label>
     ${statuses[view].length ? listSelect('status', view === 'mensajes' ? 'Etapa' : 'Estado',statuses[view],selected.status) : ''}
     ${hasChannel ? listSelect('channel','Canal',view === 'mensajes' ? inboxChannels : ['instagram','messenger','whatsapp','manual'],selected.channel) : ''}
-    ${canOwn && !(view === 'mensajes' && ['mias','sin_asignar'].includes(selectedView(inboxViews))) ? listSelect('owner',view === 'mensajes' ? 'Asesor' : 'Responsable',[['none','Sin asignar'],...owners.map((name) => [name,name])],selected.owner) : ''}
+    ${canOwn && !(view === 'mensajes' && ['mias','sin_asignar'].includes(selectedView(inboxViews))) ? listSelect('owner',view === 'mensajes' ? 'Asesor' : 'Responsable',[['none','Sin asignar'],...owners],selected.owner) : ''}
     ${button('reset-filters','Limpiar filtros')}
     </div><div id="results">${lists[view]()}</div>`;
 }
@@ -676,7 +708,7 @@ async function socialDetail(id, before) {
   const inventory = conversationListings(thread.searchId);
   if (thread.simulation) {
     dialog('Chat de prueba · ' + threadName(thread), `
-      ${details([['Etapa',stageLabel(thread)],['Responsable',thread.owner],['Última interacción',timeLabel(thread.latestAt)]])}
+      ${details([['Etapa',stageLabel(thread)],['Responsable',personName(thread.owner)],['Última interacción',timeLabel(thread.latestAt)]])}
       <div class="actions">${contactLink(thread.contactId,'Ver ficha del cliente','button secondary')}
       ${thread.searchId ? button('search-detail','Ver búsqueda',thread.searchId) : ''}
       ${thread.caseId ? button('case-detail','Ver caso',thread.caseId) : ''}${inventory}</div>
@@ -693,7 +725,7 @@ async function socialDetail(id, before) {
   const { messages, before: older } = whatsapp ? { messages:[] } : await api(`/api/social/messages?${query}`);
   const canMove = allowedStages(thread);
   dialog(`${title(thread.channel)} · ${threadName(thread)}`,`
-    ${details([['Etapa',stageLabel(thread)],['Asesor',thread.owner],['Origen',thread.sourceRef ? `Meta Ads · ${thread.sourceRef}` : 'Desconocido'],
+    ${details([['Etapa',stageLabel(thread)],['Asesor',personName(thread.owner)],['Origen',thread.sourceRef ? `Meta Ads · ${thread.sourceRef}` : 'Desconocido'],
       ['Turno en el canal',thread.providerPause === 'confirmed' ? 'Confirmado por un operador' : thread.stage === 'pending' ? 'Pendiente de confirmar' : 'Pendiente de asignación'],
       ...(whatsapp ? [['Referencia de Kapso',thread.threadRef],['Última entrada',timeLabel(thread.latestAt)]] : [])])}
     <div class="actions">
@@ -726,7 +758,7 @@ function caseDetail(id) {
   const thread = conversation?.simulation ? undefined : conversation;
   const contactId = contactForSearch(item.searchId) ?? conversation?.contactId;
   const canManage = !thread || canManageThread(thread);
-  dialog('Caso de atención', `${details([['Búsqueda',rowSearchName(item.searchId)],['Estado',title(item.state)],['Responsable',item.owner],
+  dialog('Caso de atención', `${details([['Búsqueda',rowSearchName(item.searchId)],['Estado',title(item.state)],['Responsable',personName(item.owner)],
     ['Traspaso',timeLabel(item.handoffAt)],['Primera respuesta útil',timeLabel(item.firstUsefulReplyAt)]])}
     <div class="actions">${contactId ? contactLink(contactId,'Ver ficha del cliente','button secondary') : ''}${button('search-detail','Ver búsqueda',item.searchId)}
     ${conversation ? button('social-detail','Ver conversación',conversation.id) : ''}
@@ -757,7 +789,7 @@ function visitDetail(id) {
   const shared = data.bookingLinks.find((link) => link.visitId === id && !link.revoked && new Date(link.expiresAt) > new Date());
   const contactId = contactForSearch(item.searchId);
   dialog('Detalle de visita', `${details([['Inmueble',item.propertyId],['Estado',title(item.status)],['Hora · Caracas',timeLabel(item.scheduledFor)],
-   ['Responsable',item.owner],['Referencia de resultado',item.evidence],['Hora efectiva',timeLabel(item.completedAt)],['Calendario',calendarLabel(item)],['Enlace',shared ? 'Vigente hasta '+timeLabel(shared.expiresAt) : '—']])}<div class="actions">
+   ['Responsable',personName(item.owner)],['Referencia de resultado',item.evidence],['Hora efectiva',timeLabel(item.completedAt)],['Calendario',calendarLabel(item)],['Enlace',shared ? 'Vigente hasta '+timeLabel(shared.expiresAt) : '—']])}<div class="actions">
    ${contactId ? contactLink(contactId,'Ver ficha del cliente','button secondary') : ''}${button('search-detail','Ver búsqueda',item.searchId)}${listingButtons(new Set([item.propertyId]))}
    ${data.bookingEnabled && ['requested','scheduled'].includes(item.status) ? button('booking-link',shared ? 'Renovar enlace de reserva' : 'Crear enlace de reserva',id) : ''}
    ${shared ? button('revoke-link','Revocar enlace',id) : ''}
@@ -845,7 +877,7 @@ async function moveStage(id, stage, expectedVersion, after) {
   if (stage === 'pending') {
     const commandId = crypto.randomUUID();
     dialog('Asignar a un asesor',`<form id="edit-form"><div class="form-grid">
-      ${control('owner','Asesor',session.operator,{required:true,items:data.advisors})}
+      ${control('owner','Asesor',session.operator,{required:true,items:advisorItems(data.advisors)})}
       </div><div class="actions"><button class="button primary">Asignar</button></div><p class="feedback" role="alert"></p></form>`);
     dialogAction = (form) => ({ type, commandId, input:{ ...input, owner:new FormData(form).get('owner') } });
     $('#edit-form').afterSave = after;
@@ -944,9 +976,9 @@ boardView.addEventListener('click',(event) => {
 async function refreshBoard(force = false) {
   if (view !== 'mensajes' || !data || boardDrag || boardSaving) return;
   const previous = data;
-  const snapshot = await api('/api/snapshot');
-  if (view !== 'mensajes' || previous !== data || boardDrag || boardSaving || $('#dialog').open) return;
-  data = snapshot;
+  const snapshot = await fetchSnapshot(force ? undefined : data.head);
+  if (!snapshot || view !== 'mensajes' || previous !== data || boardDrag || boardSaving || $('#dialog').open) return;
+  useSnapshot(snapshot);
   if (force || JSON.stringify([...boardThreads(previous),...previous.cases]) !== JSON.stringify([...boardThreads(snapshot),...snapshot.cases])) {
     const focused = $('#view').contains(document.activeElement) && document.activeElement.dataset;
     const focusId = document.activeElement.id;
@@ -991,7 +1023,7 @@ const actions = {
     if (!advisors.length) return notify('Solo el asesor asignado o un administrador puede compartir esta visita.',true);
     dialog('Enlace de reserva',`<form id="edit-form" class="stack">
       <p class="muted">Comparte el enlace solo con el cliente. Generar otro enlace revoca el anterior.</p>
-      ${control('owner','Asesor',visit.owner ?? session.operator,{items:advisors,required:true})}
+      ${control('owner','Asesor',visit.owner ?? session.operator,{items:advisorItems(advisors),required:true})}
       <div class="actions"><button class="button primary">Generar enlace</button></div><p class="feedback" role="alert"></p></form>`);
     $('#edit-form').runAction = async () => {
       const owner = new FormData($('#edit-form')).get('owner');
@@ -1175,6 +1207,17 @@ $('#menu').addEventListener('click',() => {
   $('#menu').setAttribute('aria-expanded',String($('#sidebar').classList.toggle('open')));
 });
 $('#logout').addEventListener('click',safely(async () => { await api('/api/logout',{}); loginMode(); }));
+// Si se cierra la sesión en otra pestaña, esta vuelve al acceso.
+window.addEventListener('storage',(event) => {
+  if (cloudDemo && event.key === 'suelo-crm-supabase-session' && !event.newValue && session) loginMode();
+});
+
+async function loadPresets() {
+  if (view === 'respuestas' && !presets) {
+    presets = await api('/api/presets');
+    if (view === 'respuestas') render();
+  }
+}
 
 async function refreshRoute() {
   await load();
@@ -1183,20 +1226,33 @@ async function refreshRoute() {
     return;
   }
   render();
-  if (view === 'respuestas' && !presets) {
-    presets = await api('/api/presets');
-    if (view === 'respuestas') render();
-  }
+  await loadPresets();
 }
+
+// Al cambiar de sección se muestra el registro en memoria y se revisa en segundo plano si cambió.
+async function revalidate() {
+  if (!data || session.role === 'analyst' || Date.now() - loadedAt < 10000) return;
+  const previous = data;
+  const snapshot = await fetchSnapshot(data.head);
+  if (!snapshot) loadedAt = Date.now();
+  if (!snapshot || previous !== data || boardDrag || boardSaving || $('#dialog').open) return;
+  useSnapshot(snapshot);
+  const editing = $('#view').contains(document.activeElement) && document.activeElement.matches('input,select,textarea');
+  if (lists[view] && $('#results')) updateResults();
+  else if (!editing) render();
+}
+
 window.addEventListener('hashchange',safely(async () => {
   $('#sidebar').classList.remove('open');
   $('#menu').setAttribute('aria-expanded','false');
   if (!data) return;
   if ($('#dialog').open) $('#dialog').close();
   notify('');
-  await refreshRoute();
+  render();
   window.scrollTo(0,0);
   $('#main').focus({preventScroll:true});
+  await loadPresets();
+  await revalidate();
 }));
 try { await refreshRoute(); }
 catch (error) {

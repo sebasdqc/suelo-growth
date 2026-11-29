@@ -1,4 +1,5 @@
 (() => {
+  const strategy = window.SueloStrategy;
   const sources = ['meta', 'google'];
   const names = { meta: 'Meta Ads', google: 'Google Ads' };
   const labels = {
@@ -66,9 +67,19 @@
     else values.push(['Conversiones de Google', fmt(totals.conversions)]);
 
     const main = `<div class="ads-stats">${values.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>`;
-    const campaigns = table('Campañas', ['Campaña', 'ID', 'Importe', 'Impresiones', 'Clics', 'CPC', source === 'meta' ? 'Alcance' : 'Conversiones'],
-      report.campaigns.map((row) => [row.name, row.id, money(row.spend,report.currency),fmt(row.impressions),fmt(row.clicks),cpc(row),fmt(source === 'meta' ? row.reach : row.conversions)]),
-      'Sin filas de campañas para este período.');
+    const campaigns = `<details class="ads-detail ads-campaigns"><summary>Campañas · ${report.campaigns.length}</summary>
+      <div class="ads-campaign-list">${report.campaigns.map((row) => `<article class="card campaign-tile" style="--source:${source === 'meta' ? '#4e64fa' : '#e48243'}"
+        data-strategy="ads:${source}:${esc(row.id)}" data-strategy-title="${esc(row.name)}">
+        <header><h3>${esc(row.name)}</h3><p class="card-note">ID ${esc(row.id)}</p></header>
+        <dl class="campaign-metrics">
+          ${[['Inversión', money(row.spend, report.currency)], ['Impresiones', fmt(row.impressions)], ['Clics', fmt(row.clicks)],
+            ['CPC', cpc(row)], [source === 'meta' ? 'Alcance' : 'Conversiones', fmt(source === 'meta' ? row.reach : row.conversions)]]
+            .map(([label,value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}
+        </dl>
+        ${strategy.brief(['objective','owner','next','considerations'])}
+        ${strategy.button()}
+      </article>`).join('') || '<p class="empty">Sin filas de campañas para este período.</p>'}</div>
+    </details>`;
     const actions = source === 'meta' && report.status === 'connected'
       ? table('Acciones reportadas por Meta', ['Tipo de acción', 'Total'], totals.actions.map((action) => [action.name, fmt(action.value)]), 'Meta no devolvió acciones para este período.') : '';
     const sections = report.status === 'connected' ? [

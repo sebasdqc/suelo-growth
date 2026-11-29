@@ -287,14 +287,15 @@
   }
 
   function mount(host, toast) {
+    const strategy = window.SueloStrategy;
     const panels = [workflows, guidelines, library, activation];
     host.innerHTML = `<div class="stack comms">
       <div class="comms-tabs" role="tablist" aria-label="Comunicaciones">
         ${tabs.map(([id, label], index) => `<button type="button" role="tab" id="comms-tab-${id}"
             aria-controls="comms-panel-${id}" aria-selected="${index === 0}" tabindex="${index ? -1 : 0}">${label}</button>`).join('')}
       </div>
-      ${tabs.map(([id], index) => `<div id="comms-panel-${id}" role="tabpanel"
-        aria-labelledby="comms-tab-${id}" tabindex="0"${index ? ' hidden' : ''}>${panels[index]()}</div>`).join('')}
+      ${tabs.map(([id, label], index) => `<div id="comms-panel-${id}" role="tabpanel" data-strategy="comms:${id}" data-strategy-title="${escape(label)}"
+        aria-labelledby="comms-tab-${id}" tabindex="0"${index ? ' hidden' : ''}>${panels[index]()}<section class="card strategy-support"><h2>Acuerdos de ${escape(label.toLocaleLowerCase('es'))}</h2>${strategy.brief(['guidelines','owner','next','considerations'])}${strategy.button()}</section></div>`).join('')}
     </div>`;
     const root = host.firstElementChild;
     const tabButtons = [...root.querySelectorAll('[role="tab"]')];

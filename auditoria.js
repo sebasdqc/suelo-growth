@@ -58,3 +58,15 @@ window.addEventListener('hashchange', updateNavigation);
 document.querySelector('#audit-print').addEventListener('click', () => window.print());
 updateNavigation();
 renderChecklist();
+
+const auditStrategy = window.SueloStrategy;
+const auditTopics = document.querySelectorAll(
+  '[id="3-plan-de-accion"] > .audit-subsection, [id="4-checklist-de-search-console"] > .audit-checklist'
+);
+for (const section of auditTopics) {
+  const heading = section.querySelector('h3') ?? section.parentElement.querySelector('h2');
+  section.dataset.strategy = 'audit:' + heading.id;
+  section.dataset.strategyTitle = heading.textContent;
+  section.insertAdjacentHTML('beforeend', `<div class="strategy-support">
+    ${auditStrategy.brief(['priority','owner','next','considerations'])}${auditStrategy.button()}</div>`);
+}
