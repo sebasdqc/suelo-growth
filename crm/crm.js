@@ -1,8 +1,8 @@
-import { cloudDemo, crmRequest, pilotPage } from '../crm-pilot/pilot-api.mjs?v=a6614852d8';
-import { advisorItems, control, escape as e, FieldError, formSpec, personName, rangeStart, setPeople, timeLabel, title, visitBase } from './forms.js?v=a6614852d8';
+import { cloudDemo, crmRequest, pilotPage } from '../crm-pilot/pilot-api.mjs?v=4df08a0490';
+import { advisorItems, control, escape as e, FieldError, formSpec, humanCode, personName, rangeStart, setPeople, timeLabel, title, visitBase } from './forms.js?v=4df08a0490';
 
-import { gridColumn as col, recordGrid } from './grid.js?v=a6614852d8';
-import { contactHref, contactProfile, contactRoute, timelineLabels } from './contact-view.js?v=a6614852d8';
+import { gridColumn as col, recordGrid } from './grid.js?v=4df08a0490';
+import { contactHref, contactProfile, contactRoute, timelineLabels } from './contact-view.js?v=4df08a0490';
 
 const $ = (selector) => document.querySelector(selector);
 const pages = {
@@ -247,7 +247,8 @@ const stages = [
 ];
 // Tiempo de espera: desde el último mensaje del cliente (o la última entrada si no hay historial).
 const waitingSince = (thread) => thread.messages?.findLast?.((item) => item.direction !== 'outbound')?.at ?? thread.latestAt;
-const lastClientText = (thread) => thread.messages?.findLast?.((item) => item.direction !== 'outbound')?.text;
+const lastClientText = (thread) => thread.messages?.findLast?.((item) => item.direction !== 'outbound')?.text
+  ?? (thread.searchId ? find('searches',thread.searchId)?.lead?.notes : undefined);
 function waitLabel(iso) {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
   if (minutes < 1) return 'Ahora';
@@ -333,16 +334,18 @@ function socialCard(item) {
   </article>`;
 }
 
+// Casos sin hilo en el tablero, como los traspasos de Manychat sin ID de Instagram verificado.
 function standaloneCases(linked, scope) {
-  if (scope === 'todas') return '';
   const cases = data.cases.filter((item) => !linked.has(item.id) && item.state !== 'resolved'
     && (scope !== 'mias' || item.owner === session.operator) && (scope !== 'sin_asignar' || !item.owner));
   const rows = filtered(cases,(item) => `${rowSearchName(item.searchId)} ${personName(item.owner) ?? ''} ${item.id}`,{
     channel:(item) => find('searches',item.searchId)?.channel
   });
   if (!rows.length && scope !== 'revision') return '';
-  return `<section class="stack">${table('Casos sin conversación vinculada',['Búsqueda','Estado','Responsable',''],rows.map((item) => [
-    link('search-detail',rowSearchName(item.searchId),item.searchId),chip(item.state),e(personName(item.owner) ?? 'Sin asignar'),
+  const said = (item) => find('searches',item.searchId)?.lead?.notes ?? '';
+  return `<section class="stack">${table('Casos sin conversación vinculada',['Búsqueda','Lo que contó','Estado','Responsable',''],rows.map((item) => [
+    link('search-detail',rowSearchName(item.searchId),item.searchId),e(said(item).length > 90 ? said(item).slice(0,90) + '…' : said(item) || '—'),
+    chip(item.state),e(personName(item.owner) ?? 'Sin asignar'),
     button('case-detail','Abrir caso',item.id)
   ]),'No hay casos por revisar.')}
   ${scope === 'revision' ? '<div class="actions"><a class="button secondary" href="#entradas">Ver entradas de WhatsApp</a><a class="button secondary" href="#casos">Ver todos los casos</a></div>' : ''}</section>`;
@@ -765,6 +768,18 @@ function details(rows) {
   return `<div class="detail-grid">${rows.map(([key,val]) => `<div><small>${e(key)}</small><span>${e(val ?? '—')}</span></div>`).join('')}</div>`;
 }
 
+// Requisitos, deseables y consideraciones que llegan desde Manychat.
+function leadSection(item) {
+  const requirements = item.criteria.requirements ?? [];
+  const lead = item.lead ?? {};
+  if (item.simulation || !(requirements.length || lead.preferences?.length || lead.notes)) return '';
+  return `<section><h3>Lo que contó en el chat</h3>${details([
+    ['Requisitos', requirements.map(humanCode).join(', ') || undefined],
+    ['Le gustaría', lead.preferences?.join(', ')],
+    ['Consideraciones', lead.notes]
+  ])}</section>`;
+}
+
 function searchDetail(id) {
   const item = find('searches', id);
   if (!item) return dialog('Búsqueda pendiente', '<p class="notice">El caso llegó antes de que se registraran los datos de la búsqueda.</p>');
@@ -782,6 +797,7 @@ function searchDetail(id) {
     ['Presupuesto',budget(item)],['Zona',zoneLabel(item) ?? '—'],
     ['Origen',title(item.source)],['Referencia de origen',item.sourceRef],['Calificada',timeLabel(item.qualifiedAt)]
   ])}
+  ${leadSection(item)}
   ${chat ? `<section><h3>Captura del chat de prueba</h3>${details([
     ['Zona',chat.values.zona],['Requisitos',chat.values.requisitos],['Preferencias',chat.values.preferencias],
     ['Gestión',chat.values.gestion],['Asesor',chat.values.asesor],['Organización',chat.values.organizacion],
